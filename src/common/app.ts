@@ -6,7 +6,6 @@ const defaultTracesSampleRate = env.NODE_ENV === 'production' ? 0.2 : 1.0;
 Sentry.init({
     dsn: env.SENTRY_DSN,
     environment: env.NODE_ENV || 'development',
-    enableLogs: true,
     tracesSampleRate: env.SENTRY_TRACES_SAMPLE_RATE ?? defaultTracesSampleRate,
 });
 
