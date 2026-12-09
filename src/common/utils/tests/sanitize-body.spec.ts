@@ -16,19 +16,29 @@ describe('[UNIT TEST]: Util - Sanitize Body', () => {
         expect(result).toEqual(payload);
     });
 
-    it('deve substituir o valor de propriedades sensíveis no primeiro nível por [REDACTED]', () => {
+    it('deve substituir o valor de propriedades sensíveis e PII (LGPD) no primeiro nível por [REDACTED]', () => {
         const payload = {
             email: 'test@example.com',
+            firstName: 'João',
+            lastName: 'Silva',
+            cpf: '123.456.789-00',
+            phone: '11999999999',
             password: 'secretPassword123!',
             token: 'eyJhbGci...',
+            role: 'member',
         };
 
         const result = sanitizeBody(payload);
 
         expect(result).toEqual({
-            email: 'test@example.com',
+            email: '[REDACTED]',
+            firstName: '[REDACTED]',
+            lastName: '[REDACTED]',
+            cpf: '[REDACTED]',
+            phone: '[REDACTED]',
             password: '[REDACTED]',
             token: '[REDACTED]',
+            role: 'member',
         });
     });
 

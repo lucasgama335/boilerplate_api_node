@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { AppError } from '@/common/exceptions/AppError';
 import { logger } from '@/common/utils/logger';
+import { env } from '@/env';
 import * as Sentry from '@sentry/node';
 import { Request, Response } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -103,5 +104,25 @@ describe('[UNIT TEST]: Middleware - Error Handler', () => {
             status: 'error',
             message: 'Erro interno no processamento de dados.',
         });
+    });
+
+    it('🔒 LGPD: não deve enviar req.body para o Sentry em ambiente de produção', () => {
+        const originalEnv = env.NODE_ENV;
+        (env as { NODE_ENV: string }).NODE_ENV = 'production';
+        mockReq.body = { email: 'paciente@clinica.com', cpf: '12345678900', notes: 'dados sensíveis' };
+
+        try {
+            const error = new Error('Falha inesperada em produção');
+            errorHandler(error, mockReq as Request, mockRes as Response, nextFunction);
+
+            expect(Sentry.captureException).toHaveBeenCalledWith(
+                error,
+                expect.objectContaining({
+                    extra: expect.not.objectContaining({ body: expect.anything() }),
+                }),
+            );
+        } finally {
+            (env as { NODE_ENV: string }).NODE_ENV = originalEnv;
+        }
     });
 });

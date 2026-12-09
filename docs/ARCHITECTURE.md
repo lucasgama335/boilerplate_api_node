@@ -245,3 +245,15 @@ Rotas sensíveis possuem limitadores em duas camadas (por **IP** e por **e-mail/
 - [x] Visão completa de acessos (`GET /api/userAccess/:id`), rotas granulares de permissões/negações e gestão de `user_departments`.
 - [x] Travas anti-escalação de privilégio em `UserAccessService` e `UserService`.
 - [x] Correção dos 4 erros de tipagem no `npm run build` (`tsc && tsc-alias`).
+
+---
+
+## 8. Checklist Técnico de Adequação à LGPD (Lei nº 13.709/2018)
+
+- [x] **Restringir envio de PII ao Sentry e logs:** `error-handler-middleware.ts` omite `req.body` do `Sentry.captureException` em `production` e `sanitizeBody` mascara credenciais e PII (`email`, `firstName`, `lastName`, `cpf`, `cnpj`, `rg`, `phone`, `birthDate`, `address`, `cep`, etc.).
+- [x] **Política de retenção de arquivos de log:** `pino-roll` em `src/common/utils/logger.ts` configurado com `limit: { count: 30, removeOtherLogFiles: true }` e `redact` ampliado para PII.
+- [x] **Anonimização de `login_attempts` na exclusão de usuário:** `UserService.deleteUser` chama `loginAttemptsRepository.anonymizeByUser(id, email)` removendo `userId`, `email`, `ipAddress` (`0.0.0.0`), geolocalização e dispositivo.
+- [ ] **Trilha de Auditoria (Audit Log — Art. 37):** criar tabela e serviço/middleware de auditoria para ações administrativas e leituras/alterações de dados pessoais (quem, quando, qual recurso, IP).
+- [ ] **Registro de Consentimentos / Termos (Art. 8º):** criar tabela `user_consents` para registrar aceite de Termos de Uso e Política de Privacidade (versão, data/hora, IP e revogação).
+- [ ] **Exportação de Dados do Titular e Autoexclusão/Anonimização (Art. 18, V e VI):** criar `GET /api/users/me/export` (portabilidade em JSON) e fluxo de solicitação de exclusão/anonimização pelo próprio titular (considerando retenção legal obrigatória de prontuários no contexto de clínica — Lei nº 13.787/2018).
+- [ ] **Criptografia de `totpSecret` em repouso e TLS em produção:** ao implementar o 2FA, criptografar `totpSecret` com AES-256-GCM (chave dedicada no `.env`) e exigir TLS nas conexões PostgreSQL (`sslmode=require`) e Redis (`tls`) em produção.

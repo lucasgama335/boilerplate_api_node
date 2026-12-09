@@ -53,6 +53,29 @@ export class InMemoryLoginAttemptsRepository implements ILoginAttemptsRepository
         };
     }
 
+    async anonymizeByUser(userId: string, email?: string): Promise<void> {
+        this.items = this.items.map((attempt) => {
+            const matchesUser = attempt.userId === userId;
+            const matchesEmail = Boolean(email && attempt.email === email);
+            if (!matchesUser && !matchesEmail) {
+                return attempt;
+            }
+
+            return {
+                ...attempt,
+                userId: null,
+                email: null,
+                ipAddress: '0.0.0.0',
+                city: null,
+                region: null,
+                country: null,
+                browser: null,
+                os: null,
+                deviceType: null,
+            };
+        });
+    }
+
     async deleteOlderThan(beforeDate: Date): Promise<number> {
         const beforeCount = this.items.length;
         this.items = this.items.filter((a) => a.createdAt >= beforeDate);

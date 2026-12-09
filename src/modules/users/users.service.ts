@@ -4,6 +4,7 @@ import { ITokenProvider } from '@/common/infra/providers/token.provider';
 import { simulateHashDelay } from '@/common/utils/simulate-hash-delay';
 import { env } from '@/env';
 import { IUserSessionsRevocationProvider } from '@/modules/authentication/providers/authentication.provider';
+import { ILoginAttemptsRepository } from '@/modules/authentication/repositories/login-attempts.repository';
 import { IRefreshTokensRepository } from '@/modules/authentication/repositories/refresh-tokens.repository';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { PaginatedUsersResponse, SafeUser, toSafeUser, UpdateOwnProfileDTO, UpdateUserDTO, UsersFilters } from '@/modules/users/types/users.types';
@@ -18,6 +19,7 @@ export class UserService {
         private readonly userPermissionsProvider?: IUserPermissionsProvider,
         private readonly userSessionRevocationProvider?: IUserSessionsRevocationProvider,
         private readonly refreshTokenRepository?: IRefreshTokensRepository,
+        private readonly loginAttemptsRepository?: ILoginAttemptsRepository,
     ) {}
 
     async list(page: number, limit: number, filters?: UsersFilters): Promise<PaginatedUsersResponse> {
@@ -198,6 +200,9 @@ export class UserService {
         }
         if (this.userPermissionsProvider) {
             await this.userPermissionsProvider.invalidatePermissions(id);
+        }
+        if (this.loginAttemptsRepository) {
+            await this.loginAttemptsRepository.anonymizeByUser(id, targetUser.email);
         }
 
         await this.userRepository.delete(id);

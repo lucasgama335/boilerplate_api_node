@@ -17,7 +17,14 @@ export const logger = pino({
             'body.password',
             'body.passwordConfirmation',
             'body.oldPassword',
+            'body.newPassword',
             'body.resetPasswordToken',
+            'body.token',
+            'body.email',
+            'body.firstName',
+            'body.lastName',
+            'body.cpf',
+            'body.phone',
         ],
         censor: '[REDACTED]',
     },
@@ -26,11 +33,9 @@ export const logger = pino({
         targets: [
             // Em produção: NDJSON puro no stdout, pra Datadog/CloudWatch conseguirem parsear.
             // Em dev: pino-pretty, legível no terminal.
-            // Antes o pino-pretty estava fixo pros dois ambientes — o comentário original
-            // dizia "em produção cospe JSON puro", mas isso nunca acontecia de fato.
             isProduction ? { target: 'pino/file', options: { destination: 1 }, level: 'info' } : { target: 'pino-pretty', options: { colorize: true }, level: 'info' },
 
-            // Salva em Arquivo com Rotação (Log Rotation), em qualquer ambiente
+            // Salva em Arquivo com Rotação (Log Rotation) e retenção máxima de 30 arquivos (LGPD)
             {
                 target: 'pino-roll',
                 options: {
@@ -40,6 +45,10 @@ export const logger = pino({
                     frequency: 'daily',
                     size: '10m',
                     mkdir: true,
+                    limit: {
+                        count: 30,
+                        removeOtherLogFiles: true,
+                    },
                 },
                 level: 'error',
             },

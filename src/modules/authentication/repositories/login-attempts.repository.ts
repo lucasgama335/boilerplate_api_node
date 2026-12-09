@@ -1,6 +1,6 @@
 import { DatabaseType } from '@/database';
 import { loginAttempts } from '@/database/schema';
-import { count, desc, eq, lt } from 'drizzle-orm';
+import { count, desc, eq, lt, or } from 'drizzle-orm';
 import { LoginAttempt } from '../types/authentication.types';
 
 export interface ILoginAttemptsRepository {
@@ -16,6 +16,7 @@ export interface ILoginAttemptsRepository {
         userId?: string,
     ): Promise<LoginAttempt | null>;
     findByUserId(userId: string, page: number, limit: number): Promise<{ attempts: LoginAttempt[]; total: number }>;
+    anonymizeByUser(userId: string, email?: string): Promise<void>;
     deleteOlderThan(beforeDate: Date): Promise<number>;
 }
 
@@ -52,6 +53,25 @@ export class DrizzleLoginAttemptsRepository implements ILoginAttemptsRepository 
             attempts,
             total: Number(countResult[0]?.count ?? 0),
         };
+    }
+
+    async anonymizeByUser(userId: string, email?: string): Promise<void> {
+        const condition = email ? or(eq(loginAttempts.userId, userId), eq(loginAttempts.email, email)) : eq(loginAttempts.userId, userId);
+
+        await this.db
+            .update(loginAttempts)
+            .set({
+                userId: null,
+                email: null,
+                ipAddress: '0.0.0.0',
+                city: null,
+                region: null,
+                country: null,
+                browser: null,
+                os: null,
+                deviceType: null,
+            })
+            .where(condition);
     }
 
     async deleteOlderThan(beforeDate: Date): Promise<number> {

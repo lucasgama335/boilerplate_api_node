@@ -2,6 +2,7 @@
 import { AppError } from '@/common/exceptions/AppError';
 import { IHashProvider } from '@/common/infra/providers/hash.provider';
 import { ITokenProvider } from '@/common/infra/providers/token.provider';
+import { InMemoryLoginAttemptsRepository } from '@/modules/authentication/tests/repositories/in-memory-login-attempts.repository';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserService } from '../users.service';
 import { makeCreateUser, makeCreateUserDTO } from './factories/users.factory';
@@ -256,13 +257,24 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             });
         });
 
-        it('deve excluir usuário comum com sucesso', async () => {
-            const actor = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
-            const target = await usersRepository.create(makeCreateUser({ isSuperUser: false }));
+        it('deve excluir usuário comum com sucesso e anonimizar seus registros em login_attempts (LGPD)', async () => {
+            const loginAttemptsRepo = new InMemoryLoginAttemptsRepository();
+            const serviceWithAudit = new UserService(usersRepository, hashProvider, tokenProvider, undefined, undefined, undefined, loginAttemptsRepo);
 
-            await usersService.deleteUser(target.id, actor.id);
+            const actor = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+            const target = await usersRepository.create(makeCreateUser({ isSuperUser: false, email: 'delete-me@example.com' }));
+            const other = await usersRepository.create(makeCreateUser({ isSuperUser: false, email: 'keep-me@example.com' }));
+
+            await loginAttemptsRepo.generateAttempt('success', '203.0.113.10', 'SP', 'SP', 'BR', 'Windows', 'desktop', target.email, target.id);
+            await loginAttemptsRepo.generateAttempt('fail', '203.0.113.11', 'RJ', 'RJ', 'BR', 'iOS', 'mobile', target.email, undefined);
+            await loginAttemptsRepo.generateAttempt('success', '203.0.113.12', 'MG', 'MG', 'BR', 'Linux', 'desktop', other.email, other.id);
+
+            await serviceWithAudit.deleteUser(target.id, actor.id);
 
             expect(await usersRepository.findById(target.id)).toBeNull();
+            expect(loginAttemptsRepo.items[0]).toMatchObject({ userId: null, email: null, ipAddress: '0.0.0.0', city: null });
+            expect(loginAttemptsRepo.items[1]).toMatchObject({ userId: null, email: null, ipAddress: '0.0.0.0', city: null });
+            expect(loginAttemptsRepo.items[2]).toMatchObject({ userId: other.id, email: other.email, ipAddress: '203.0.113.12' });
         });
     });
 });

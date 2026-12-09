@@ -76,8 +76,11 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
         }
 
         const safeBody = sanitizeBody(req.body);
+        const safeQuery = sanitizeBody(req.query);
+        const sentryExtra = env.NODE_ENV === 'production' ? { params: req.params, query: safeQuery } : { body: safeBody, params: req.params, query: safeQuery };
+
         Sentry.captureException(err, {
-            extra: { body: safeBody, params: req.params, query: req.query },
+            extra: sentryExtra,
             user: req.user ? { id: req.user.id } : undefined,
             tags: { route: req.originalUrl, method: req.method },
         });
@@ -91,8 +94,11 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
 
     // 5. Erros não tratados (Bugs inesperados de código, falha no banco, etc.)
     const safeBody = sanitizeBody(req.body);
+    const safeQuery = sanitizeBody(req.query);
+    const sentryExtra = env.NODE_ENV === 'production' ? { params: req.params, query: safeQuery } : { body: safeBody, params: req.params, query: safeQuery };
+
     Sentry.captureException(err, {
-        extra: { body: safeBody, params: req.params, query: req.query },
+        extra: sentryExtra,
         user: req.user ? { id: req.user.id } : undefined,
         tags: { route: req.originalUrl, method: req.method },
     });
