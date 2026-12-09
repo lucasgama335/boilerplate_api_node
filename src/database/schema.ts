@@ -164,3 +164,22 @@ export const userDeniedPermissions = pgTable(
     },
     (table) => [uniqueIndex('user_denied_permissions_user_id_permission_id_idx').on(table.userId, table.permissionId)],
 );
+
+// Tabela de Registro de Consentimentos e Termos (LGPD Art. 8º & Art. 18, IX)
+export const consentType = pgEnum('consent_type', ['terms_of_service', 'privacy_policy', 'marketing', 'data_processing']);
+export const userConsents = pgTable(
+    'user_consents',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        userId: uuid('user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        type: consentType('type').notNull(),
+        version: varchar('version', { length: 50 }).notNull(),
+        ipAddress: inet('ip_address').notNull(),
+        userAgent: text('user_agent'),
+        acceptedAt: timestamp('accepted_at', { withTimezone: true }).defaultNow().notNull(),
+        revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    },
+    (table) => [index('user_consents_user_id_type_idx').on(table.userId, table.type)],
+);

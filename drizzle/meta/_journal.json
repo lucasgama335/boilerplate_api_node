@@ -162,6 +162,13 @@
       "when": 1785369188269,
       "tag": "0022_harsh_mentor",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796846105051,
+      "tag": "0023_short_leopardon",
+      "breakpoints": true
     }
   ]
 }

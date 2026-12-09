@@ -38,12 +38,17 @@ export class UserService {
     }
 
     async getOwnPermissions(userId: string): Promise<{ isSuperUser: boolean; permissions: string[] }> {
+        const user = await this.userRepository.findById(userId);
+        if (!user) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+
         if (!this.userPermissionsProvider) {
             throw new AppError('Provedor de permissões não configurado.', 500);
         }
 
         const permissions = await this.userPermissionsProvider.getPermissions(userId);
-        const isSuperUser = permissions.includes('*');
+        const isSuperUser = user.isSuperUser || permissions.includes('*');
 
         return {
             isSuperUser,

@@ -16,6 +16,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Controller', () => {
     beforeEach(() => {
         mockUsersService = {
             getProfile: vi.fn(),
+            getOwnPermissions: vi.fn(),
             registerUser: vi.fn(),
             confirmEmail: vi.fn(),
             resendConfirmEmail: vi.fn(),
@@ -34,6 +35,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Controller', () => {
             status: vi.fn().mockReturnThis(),
             json: vi.fn(),
             send: vi.fn(),
+            setHeader: vi.fn(),
         };
     });
 
@@ -62,6 +64,20 @@ describe('[UNIT TEST]: Módulo de Usuários - Controller', () => {
             expect(mockUsersService.getProfile).toHaveBeenCalledWith(fakeProfile.id);
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith(fakeProfile);
+        });
+    });
+
+    describe('[method]: #showPermissions', () => {
+        it('deve retornar status 200, Cache-Control: no-store e as permissões efetivas do usuário autenticado', async () => {
+            const payload = { isSuperUser: false, permissions: ['departments:show', 'users:show'] };
+            mockUsersService.getOwnPermissions.mockResolvedValue(payload);
+
+            await usersController.showPermissions(mockReq as Request, mockRes as Response);
+
+            expect(mockUsersService.getOwnPermissions).toHaveBeenCalledWith('user-123');
+            expect(mockRes.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith(payload);
         });
     });
 

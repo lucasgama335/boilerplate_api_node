@@ -44,6 +44,55 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
         });
     });
 
+    describe('[method]: #getOwnPermissions', () => {
+        it('deve retornar AppError 404 se o usuário não existir', async () => {
+            await expect(usersService.getOwnPermissions('id-inexistente')).rejects.toMatchObject({
+                statusCode: 404,
+                message: 'Usuário não encontrado.',
+            });
+        });
+
+        it('deve retornar AppError 500 se o provedor de permissões não estiver configurado', async () => {
+            const user = await usersRepository.create(makeCreateUser());
+
+            await expect(usersService.getOwnPermissions(user.id)).rejects.toMatchObject({
+                statusCode: 500,
+                message: 'Provedor de permissões não configurado.',
+            });
+        });
+
+        it('deve retornar permissões ordenadas e isSuperUser=false para usuário comum', async () => {
+            const user = await usersRepository.create(makeCreateUser({ isSuperUser: false }));
+            const mockPermissionsProvider = {
+                getPermissions: vi.fn().mockResolvedValue(['users:show', 'departments:show']),
+            } as any;
+            const serviceWithPerms = new UserService(usersRepository, hashProvider, tokenProvider, mockPermissionsProvider);
+
+            const result = await serviceWithPerms.getOwnPermissions(user.id);
+
+            expect(mockPermissionsProvider.getPermissions).toHaveBeenCalledWith(user.id);
+            expect(result).toEqual({
+                isSuperUser: false,
+                permissions: ['departments:show', 'users:show'],
+            });
+        });
+
+        it('deve retornar isSuperUser=true e ["*"] quando o usuário for Super Admin', async () => {
+            const superUser = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+            const mockPermissionsProvider = {
+                getPermissions: vi.fn().mockResolvedValue(['*']),
+            } as any;
+            const serviceWithPerms = new UserService(usersRepository, hashProvider, tokenProvider, mockPermissionsProvider);
+
+            const result = await serviceWithPerms.getOwnPermissions(superUser.id);
+
+            expect(result).toEqual({
+                isSuperUser: true,
+                permissions: ['*'],
+            });
+        });
+    });
+
     describe('[method]: #registerUser', () => {
         it('deve retornar AppError 409 se o e-mail a ser cadastrado já estiver sendo utilizado por outro usuário', async () => {
             const createdUser = await usersRepository.create(makeCreateUser());
