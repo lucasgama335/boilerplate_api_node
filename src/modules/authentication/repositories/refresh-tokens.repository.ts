@@ -17,7 +17,7 @@ export interface IRefreshTokensRepository {
         db?: TransactionClient,
     ): Promise<string>;
     findByTokenHash(hashedToken: string): Promise<RefreshToken | null>;
-    revokeToken(id: string, db?: TransactionClient): Promise<void>;
+    revokeToken(id: string, db?: TransactionClient): Promise<boolean>;
     revokeAllTokensByUser(userId: string, exceptHashedToken?: string, db?: TransactionClient): Promise<void>;
     transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
 }
@@ -63,9 +63,15 @@ export class DrizzleRefreshsTokenRepository implements IRefreshTokensRepository 
         return tokenRecord || null;
     }
 
-    async revokeToken(id: string, db?: TransactionClient): Promise<void> {
+    async revokeToken(id: string, db?: TransactionClient): Promise<boolean> {
         const executor = db || this.db;
-        await executor.update(refreshTokens).set({ revokedAt: new Date(), updatedAt: new Date() }).where(eq(refreshTokens.id, id));
+        const result = await executor
+            .update(refreshTokens)
+            .set({ revokedAt: new Date(), updatedAt: new Date() })
+            .where(and(eq(refreshTokens.id, id), isNull(refreshTokens.revokedAt)))
+            .returning({ id: refreshTokens.id });
+
+        return result.length > 0;
     }
 
     async revokeAllTokensByUser(userId: string, exceptHashedToken?: string, db?: TransactionClient): Promise<void> {

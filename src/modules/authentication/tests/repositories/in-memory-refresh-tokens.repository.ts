@@ -49,13 +49,16 @@ export class InMemoryRefreshTokensRepository implements IRefreshTokensRepository
         return this.items.find((token) => token.hashedToken === hashedToken) || null;
     }
 
-    async revokeToken(id: string, _db?: TransactionClient): Promise<void> {
-        const tokenIndex = this.items.findIndex((token) => token.id === id);
+    async revokeToken(id: string, _db?: TransactionClient): Promise<boolean> {
+        const tokenIndex = this.items.findIndex((token) => token.id === id && token.revokedAt === null);
 
-        if (tokenIndex !== -1) {
-            this.items[tokenIndex].revokedAt = new Date();
-            this.items[tokenIndex].updatedAt = new Date();
+        if (tokenIndex === -1) {
+            return false;
         }
+
+        this.items[tokenIndex].revokedAt = new Date();
+        this.items[tokenIndex].updatedAt = new Date();
+        return true;
     }
 
     async revokeAllTokensByUser(userId: string, exceptHashedToken?: string, _db?: TransactionClient): Promise<void> {

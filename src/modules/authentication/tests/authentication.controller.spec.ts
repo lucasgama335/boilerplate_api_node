@@ -153,10 +153,30 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
 
             await authenticationController.logout(mockReq as Request, mockRes as Response);
 
-            expect(mockAuthService.revokeByRawToken).toHaveBeenCalledWith('token-to-revoke');
-            expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', { path: env.AUTH_ROUTE_PREFIX });
+            expect(mockAuthService.revokeByRawToken).toHaveBeenCalledWith('token-to-revoke', 'user-123');
+            expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', {
+                httpOnly: true,
+                secure: env.NODE_ENV === 'production',
+                sameSite: 'strict',
+                path: env.AUTH_ROUTE_PREFIX,
+            });
             expect(mockRes.status).toHaveBeenCalledWith(204);
             expect(mockRes.send).toHaveBeenCalled();
+        });
+
+        it('não deve chamar revokeByRawToken quando o cookie refreshToken não estiver presente', async () => {
+            mockReq.cookies = {};
+
+            await authenticationController.logout(mockReq as Request, mockRes as Response);
+
+            expect(mockAuthService.revokeByRawToken).not.toHaveBeenCalled();
+            expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', {
+                httpOnly: true,
+                secure: env.NODE_ENV === 'production',
+                sameSite: 'strict',
+                path: env.AUTH_ROUTE_PREFIX,
+            });
+            expect(mockRes.status).toHaveBeenCalledWith(204);
         });
 
         it('deve silenciar o erro caso a revogação falhe, registrar no logger e continuar o logout forçado', async () => {
@@ -168,7 +188,12 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
             await authenticationController.logout(mockReq as Request, mockRes as Response);
 
             expect(spyLogger).toHaveBeenCalledWith(expect.any(Object), 'Falha ao revogar refresh token durante logout');
-            expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', { path: env.AUTH_ROUTE_PREFIX });
+            expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', {
+                httpOnly: true,
+                secure: env.NODE_ENV === 'production',
+                sameSite: 'strict',
+                path: env.AUTH_ROUTE_PREFIX,
+            });
             expect(mockRes.status).toHaveBeenCalledWith(204);
             expect(mockRes.send).toHaveBeenCalled();
         });
@@ -225,7 +250,12 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
             await authenticationController.revokeAllUserTokens(mockReq as Request, mockRes as Response);
 
             expect(mockAuthService.revokeSessionsService).toHaveBeenCalledWith('user-888', false, undefined);
-            expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', { path: env.AUTH_ROUTE_PREFIX });
+            expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', {
+                httpOnly: true,
+                secure: env.NODE_ENV === 'production',
+                sameSite: 'strict',
+                path: env.AUTH_ROUTE_PREFIX,
+            });
             expect(mockRes.json).toHaveBeenCalledWith({ message: 'Você foi desconectado de todos os dispositivos.' });
         });
 

@@ -106,15 +106,15 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             });
         });
 
-        it('deve retornar AppError 404 se o token for válido, mas o usuário não existir no banco', async () => {
+        it('deve retornar AppError 401 se o token tiver sub válido, mas o usuário não existir no banco (evita enumeração de userId)', async () => {
             vi.spyOn(tokenProvider, 'decode').mockReturnValue({
                 sub: 'id-inexistente',
                 purpose: 'email-confirmation',
             } as any);
 
             await expect(usersService.confirmEmail('token-sem-usuario')).rejects.toMatchObject({
-                statusCode: 404,
-                message: 'Usuário não encontrado.',
+                statusCode: 401,
+                message: 'Token de confirmação inválido ou expirado.',
             });
         });
 

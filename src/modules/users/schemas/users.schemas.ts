@@ -18,6 +18,7 @@ export const registerUserSchema = z
         password: z
             .string()
             .min(8, 'A senha deve ter no mínimo 8 caracteres')
+            .max(128, 'A senha deve ter no máximo 128 caracteres')
             .regex(/[A-Z]/, 'A senha deve conter pelo menos uma letra maiúscula')
             .regex(/[!@#$%^&*(),.?":{}|<>]/, 'A senha deve conter pelo menos um caractere especial'),
 
@@ -25,7 +26,7 @@ export const registerUserSchema = z
             error: 'O campo de confirmação de senha é obrigatório, mas não foi encontrado',
         }),
 
-        departments: z.array(z.uuid('O ID dos departamentos não são UUIDs válidos.')).optional(),
+        departments: z.array(z.uuid('O ID dos departamentos não são UUIDs válidos.')).max(100, 'Máximo de 100 departamentos permitidos.').optional(),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
         message: 'As senhas não coincidem',

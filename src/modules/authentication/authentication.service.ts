@@ -115,8 +115,11 @@ export class AuthenticationService {
             const deviceInfo = this.userAgentProvider.parse(userAgentString);
             const { id: refreshTokenCurrentlyInUseId, userId } = refreshTokenCurrentlyInUse;
 
-            // Inutiliza o refreshToken atual
-            await this.refreshTokenRepository.revokeToken(refreshTokenCurrentlyInUseId, tx);
+            // Inutiliza o refreshToken atual de forma atômica (evita race condition em requisições concorrentes)
+            const revoked = await this.refreshTokenRepository.revokeToken(refreshTokenCurrentlyInUseId, tx);
+            if (!revoked) {
+                throw new AppError('Refresh token inválido ou já utilizado.', 401);
+            }
 
             // Gera os novos tokens (accessToken e refreshToken)
             const accessToken = this.tokenProvider.generate(userId);
@@ -175,7 +178,7 @@ export class AuthenticationService {
         const user = await this.userRepository.findById(userId);
 
         if (!user) {
-            throw new AppError('Usuário inexistente.', 404);
+            throw new AppError('Token inválido e/ou expirado. Faça uma nova solicitação de token.', 401);
         }
 
         try {
@@ -221,10 +224,14 @@ export class AuthenticationService {
         return { user: toSafeUser(updatedUser), accessToken };
     }
 
-    async revokeByRawToken(token: string): Promise<void> {
+    async revokeByRawToken(token: string, userId?: string): Promise<void> {
+        if (!token) {
+            throw new AppError('Refresh token não encontrado.', 401);
+        }
+
         const hashedToken = hashToken(token);
         const tokenRecord = await this.refreshTokenRepository.findByTokenHash(hashedToken);
-        if (!tokenRecord) {
+        if (!tokenRecord || (userId && tokenRecord.userId !== userId)) {
             throw new AppError('Refresh token não encontrado.', 401);
         }
 

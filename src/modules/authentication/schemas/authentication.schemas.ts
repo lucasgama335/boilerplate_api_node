@@ -2,7 +2,7 @@ import z from 'zod';
 
 export const authenticateUserSchema = z.object({
     email: z.string().trim().toLowerCase().pipe(z.email('Formato de e-mail inválido')).nonoptional(),
-    password: z.string().min(1, 'A senha é obrigatória'),
+    password: z.string().min(1, 'A senha é obrigatória').max(128, 'A senha deve ter no máximo 128 caracteres'),
 });
 
 export const forgotPasswordSchema = z.object({
@@ -21,6 +21,7 @@ export const resetPasswordSchema = z
         password: z
             .string()
             .min(8, 'A senha deve ter no mínimo 8 caracteres')
+            .max(128, 'A senha deve ter no máximo 128 caracteres')
             .regex(/[A-Z]/, 'A senha deve conter pelo menos uma letra maiúscula')
             .regex(/[!@#$%^&*(),.?":{}|<>]/, 'A senha deve conter pelo menos um caractere especial'),
 
@@ -35,10 +36,11 @@ export const resetPasswordSchema = z
 
 export const changePasswordUserSchema = z
     .object({
-        oldPassword: z.string().min(8, 'A senha deve ter no mínimo 8 caracteres'),
+        oldPassword: z.string().min(8, 'A senha deve ter no mínimo 8 caracteres').max(128, 'A senha deve ter no máximo 128 caracteres'),
         newPassword: z
             .string()
             .min(8, 'A senha deve ter no mínimo 8 caracteres')
+            .max(128, 'A senha deve ter no máximo 128 caracteres')
             .regex(/[A-Z]/, 'A senha deve conter pelo menos uma letra maiúscula')
             .regex(/[!@#$%^&*(),.?":{}|<>]/, 'A senha deve conter pelo menos um caractere especial'),
 

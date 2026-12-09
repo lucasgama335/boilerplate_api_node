@@ -71,7 +71,7 @@ export class UserService {
 
         const user = await this.userRepository.findById(decoded.sub);
         if (!user) {
-            throw new AppError('Usuário não encontrado.', 404);
+            throw new AppError('Token de confirmação inválido ou expirado.', 401);
         }
 
         if (user.isEmailConfirmed) {

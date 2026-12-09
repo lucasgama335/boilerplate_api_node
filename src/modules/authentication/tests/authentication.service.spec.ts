@@ -247,6 +247,19 @@ describe('loginUser', () => {
             });
         });
 
+        it('deve lançar 401 quando o token já foi revogado concorrentemente dentro da transação (TOCTOU)', async () => {
+            const rawToken = 'raw-token-concurrent';
+            const hashedToken = hashToken(rawToken);
+            await refreshTokensRepository.create('user-1', hashedToken, new Date(Date.now() + 100000), IP, null, null, null, null, null);
+
+            vi.spyOn(refreshTokensRepository, 'revokeToken').mockResolvedValue(false);
+
+            await expect(authenticationService.refresh(rawToken, IP, USER_AGENT)).rejects.toMatchObject({
+                message: 'Refresh token inválido ou já utilizado.',
+                statusCode: 401,
+            });
+        });
+
         it('deve lançar 401 quando o token está expirado', async () => {
             const now = new Date('2026-03-10T12:00:00.000Z');
             vi.useFakeTimers();
@@ -271,10 +284,9 @@ describe('loginUser', () => {
 
             const rawToken = 'raw-token-123';
             const hashedToken = hashToken(rawToken);
-            const tokenRecord = await refreshTokensRepository.create('user-1', hashedToken, now, IP, null, null, null, null, null);
-            refreshTokensRepository.findByTokenHash = vi.fn().mockResolvedValue(tokenRecord);
+            await refreshTokensRepository.create('user-1', hashedToken, now, IP, null, null, null, null, null);
 
-            await expect(authenticationService.refresh('raw-token', IP, USER_AGENT)).resolves.toBeDefined();
+            await expect(authenticationService.refresh(rawToken, IP, USER_AGENT)).resolves.toBeDefined();
         });
 
         it('REUSE DETECTION: deve revogar TODAS as sessões e lançar 401 se o token foi revogado e PASSOU do Grace Period', async () => {
@@ -436,13 +448,13 @@ describe('loginUser', () => {
     });
 
     describe('resetPassword', () => {
-        it('deve lançar 404 quando o usuário do token decodificado não existe', async () => {
+        it('deve lançar 401 quando o usuário do token decodificado não existe (evita enumeração de userId)', async () => {
             vi.spyOn(tokenProvider, 'decode').mockReturnValue({ sub: 'missing-user' });
             const spyUsersRepository = vi.spyOn(usersRepository, 'findById');
 
             await expect(authenticationService.resetPassword('token', 'NewPass@123')).rejects.toMatchObject({
-                message: 'Usuário inexistente.',
-                statusCode: 404,
+                message: 'Token inválido e/ou expirado. Faça uma nova solicitação de token.',
+                statusCode: 401,
             });
 
             expect(spyUsersRepository).toHaveBeenCalledWith('missing-user');
@@ -577,6 +589,21 @@ describe('loginUser', () => {
     });
 
     describe('[method]: #revokeByRawToken', () => {
+        it('deve lançar 401 quando o token pertence a outro usuário (proteção contra revogação cruzada no logout)', async () => {
+            const rawToken = 'raw-token-other-user';
+            const hashedToken = hashToken(rawToken);
+            await refreshTokensRepository.create('user-owner', hashedToken, new Date(Date.now() + 100000), IP, null, null, null, null, null);
+
+            const spyRevokeToken = vi.spyOn(refreshTokensRepository, 'revokeToken');
+
+            await expect(authenticationService.revokeByRawToken(rawToken, 'attacker-user')).rejects.toMatchObject({
+                message: 'Refresh token não encontrado.',
+                statusCode: 401,
+            });
+
+            expect(spyRevokeToken).not.toHaveBeenCalled();
+        });
+
         it('deve lançar 401 quando o token não é encontrado', async () => {
             // Não precisamos mockar! O banco em memória já está vazio, então ele não vai achar naturalmente.
             await expect(authenticationService.revokeByRawToken('raw-token-fake')).rejects.toMatchObject({

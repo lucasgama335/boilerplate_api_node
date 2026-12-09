@@ -41,16 +41,24 @@ export class AuthenticationController {
 
     logout = async (req: Request, res: Response): Promise<Response> => {
         const refreshToken = req.cookies?.refreshToken;
+        const userId = req.user.id;
 
-        try {
-            await this.authenticationService.revokeByRawToken(refreshToken);
-        } catch (error) {
-            // Não travamos o logout do usuário por isso, mas registramos —
-            // foi justamente um erro silencioso desse tipo que escondeu o bug crítico anterior.
-            logger.warn({ err: error }, 'Falha ao revogar refresh token durante logout');
+        if (refreshToken) {
+            try {
+                await this.authenticationService.revokeByRawToken(refreshToken, userId);
+            } catch (error) {
+                // Não travamos o logout do usuário por isso, mas registramos —
+                // foi justamente um erro silencioso desse tipo que escondeu o bug crítico anterior.
+                logger.warn({ err: error }, 'Falha ao revogar refresh token durante logout');
+            }
         }
 
-        res.clearCookie('refreshToken', { path: env.AUTH_ROUTE_PREFIX });
+        res.clearCookie('refreshToken', {
+            httpOnly: true,
+            secure: env.NODE_ENV === 'production',
+            sameSite: 'strict',
+            path: env.AUTH_ROUTE_PREFIX,
+        });
         return res.status(204).send();
     };
 
@@ -92,7 +100,12 @@ export class AuthenticationController {
 
         // Se 'accessToken' é nulo, significa que foi um LOGOUT GLOBAL.
         if (!accessToken) {
-            res.clearCookie('refreshToken', { path: env.AUTH_ROUTE_PREFIX });
+            res.clearCookie('refreshToken', {
+                httpOnly: true,
+                secure: env.NODE_ENV === 'production',
+                sameSite: 'strict',
+                path: env.AUTH_ROUTE_PREFIX,
+            });
             return res.json({ message: 'Você foi desconectado de todos os dispositivos.' });
         }
 
