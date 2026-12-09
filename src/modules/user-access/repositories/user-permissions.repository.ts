@@ -7,10 +7,14 @@ import { union } from 'drizzle-orm/pg-core';
 
 export interface IUserPermissionsRepository {
     checkPermissionsExist(ids: string[]): Promise<boolean>;
+    getPermissionCodesByIds(ids: string[]): Promise<string[]>;
     getPermissionsByUserId(userId: string, tx?: TransactionClient): Promise<Permission[]>;
+    getDirectPermissionsByUserId(userId: string): Promise<Permission[]>;
+    getDepartmentPermissionsByUserId(userId: string): Promise<Permission[]>;
     getPermissionsCode(userId: string): Promise<string[]>;
     getUserIdsByPermissionId(permissionId: string): Promise<string[]>;
     setPermissions(userId: string, permissions: string[], grantedById?: string): Promise<UserWith<'permissions'>>;
+    addPermission(userId: string, permissionId: string, grantedById?: string): Promise<void>;
     removePermission(userId: string, permissionId: string): Promise<void>;
     removeAllPermissions(userId: string): Promise<void>;
 }
@@ -23,9 +27,39 @@ export class DrizzleUserPermissionsRepository implements IUserPermissionsReposit
             return true;
         }
 
-        const found = await this.db.select({ id: permissions.id }).from(permissions).where(inArray(permissions.id, ids));
+        const uniqueIds = [...new Set(ids)];
+        const found = await this.db.select({ id: permissions.id }).from(permissions).where(inArray(permissions.id, uniqueIds));
 
-        return found.length === ids.length;
+        return found.length === uniqueIds.length;
+    }
+
+    async getPermissionCodesByIds(ids: string[]): Promise<string[]> {
+        if (!ids || ids.length === 0) {
+            return [];
+        }
+
+        const uniqueIds = [...new Set(ids)];
+        const found = await this.db.select({ code: permissions.code }).from(permissions).where(inArray(permissions.id, uniqueIds));
+        return found.map((p) => p.code);
+    }
+
+    async getDirectPermissionsByUserId(userId: string): Promise<Permission[]> {
+        const permissionsColumns = getTableColumns(permissions);
+        return this.db
+            .select(permissionsColumns)
+            .from(userPermissions)
+            .innerJoin(permissions, eq(userPermissions.permissionId, permissions.id))
+            .where(eq(userPermissions.userId, userId));
+    }
+
+    async getDepartmentPermissionsByUserId(userId: string): Promise<Permission[]> {
+        const permissionsColumns = getTableColumns(permissions);
+        return this.db
+            .selectDistinct(permissionsColumns)
+            .from(userDepartments)
+            .innerJoin(departmentPermissions, eq(userDepartments.departmentId, departmentPermissions.departmentId))
+            .innerJoin(permissions, eq(departmentPermissions.permissionId, permissions.id))
+            .where(eq(userDepartments.userId, userId));
     }
 
     async getPermissionsByUserId(userId: string, tx?: TransactionClient): Promise<Permission[]> {
@@ -125,8 +159,9 @@ export class DrizzleUserPermissionsRepository implements IUserPermissionsReposit
             await tx.delete(userPermissions).where(eq(userPermissions.userId, userId));
 
             // 2. Insere as novas permissões se houverem
-            if (permissionsIds.length > 0) {
-                const relationsToInsert = permissionsIds.map((permissionId) => ({
+            const uniqueIds = [...new Set(permissionsIds)];
+            if (uniqueIds.length > 0) {
+                const relationsToInsert = uniqueIds.map((permissionId) => ({
                     permissionId,
                     userId,
                     grantedById: grantedById ?? null,
@@ -143,6 +178,13 @@ export class DrizzleUserPermissionsRepository implements IUserPermissionsReposit
 
             return { ...user, permissions: userPerms };
         });
+    }
+
+    async addPermission(userId: string, permissionId: string, grantedById?: string): Promise<void> {
+        await this.db
+            .insert(userPermissions)
+            .values({ userId, permissionId, grantedById: grantedById ?? null })
+            .onConflictDoNothing();
     }
 
     async removePermission(userId: string, permissionId: string): Promise<void> {

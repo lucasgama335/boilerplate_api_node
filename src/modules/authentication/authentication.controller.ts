@@ -115,4 +115,31 @@ export class AuthenticationController {
             accessToken,
         });
     };
+
+    listActiveSessions = async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.user.id;
+        const currentRefreshToken = req.cookies?.refreshToken;
+
+        const sessions = await this.authenticationService.listActiveSessions(userId, currentRefreshToken);
+
+        return res.status(200).json({ sessions });
+    };
+
+    revokeSession = async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.user.id;
+        const { id } = req.params as { id: string };
+
+        await this.authenticationService.revokeSessionById(userId, id);
+
+        return res.status(204).send();
+    };
+
+    listLoginAttempts = async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.user.id;
+        const { page, limit } = req.query as unknown as { page: number; limit: number };
+
+        const result = await this.authenticationService.listLoginAttempts(userId, page, limit);
+
+        return res.status(200).json(result);
+    };
 }

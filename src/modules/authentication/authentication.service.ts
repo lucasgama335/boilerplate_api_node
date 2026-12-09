@@ -15,6 +15,7 @@ import { SafeUser, toSafeUser } from '../users/types/users.types';
 import { ILoginAttemptsRepository } from './repositories/login-attempts.repository';
 import { IRefreshTokensRepository } from './repositories/refresh-tokens.repository';
 import { AuthenticateUserDTO } from './schemas/authentication.schemas';
+import { PaginatedLoginAttemptsResponse, SafeSession } from './types/authentication.types';
 
 export class AuthenticationService {
     constructor(
@@ -269,5 +270,43 @@ export class AuthenticationService {
         await this.refreshTokenRepository.revokeAllTokensByUser(userId);
 
         return { accessToken: null };
+    }
+
+    async listActiveSessions(userId: string, currentRefreshToken?: string): Promise<SafeSession[]> {
+        const activeTokens = await this.refreshTokenRepository.findActiveByUserId(userId);
+        const currentHash = currentRefreshToken ? hashToken(currentRefreshToken) : null;
+
+        return activeTokens.map(({ hashedToken, ...session }) => ({
+            ...session,
+            isCurrent: Boolean(currentHash && hashedToken === currentHash),
+        }));
+    }
+
+    async revokeSessionById(userId: string, sessionId: string): Promise<void> {
+        const session = await this.refreshTokenRepository.findById(sessionId);
+        if (!session || session.userId !== userId) {
+            throw new AppError('Sessão não encontrada.', 404);
+        }
+
+        if (session.revokedAt) {
+            return;
+        }
+
+        await this.refreshTokenRepository.revokeToken(sessionId);
+    }
+
+    async listLoginAttempts(userId: string, page: number, limit: number): Promise<PaginatedLoginAttemptsResponse> {
+        const { attempts, total } = await this.loginAttemptsRepository.findByUserId(userId, page, limit);
+        const totalPages = Math.ceil(total / limit) || 1;
+
+        return {
+            attempts,
+            meta: {
+                page,
+                limit,
+                total,
+                totalPages,
+            },
+        };
     }
 }

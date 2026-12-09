@@ -2,14 +2,14 @@ import { authMiddleware, authorize } from '@/common/composition-root';
 import { validateDataMiddleware } from '@/common/http/middlewares/validate-data-middleware';
 import { validateParamsMiddleware } from '@/common/http/middlewares/validate-params-middleware';
 import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
-import { createPaginationSchema, idParamSchema } from '@/common/schemas/common.schemas';
+import { idParamSchema } from '@/common/schemas/common.schemas';
 import { Router } from 'express';
 import { permissionsController } from './permissions.composition';
-import { permissionsCreateSchema, permissionsUpdateSchema } from './schemas/permissions.schemas';
+import { permissionsCreateSchema, permissionsListQuerySchema, permissionsUpdateSchema } from './schemas/permissions.schemas';
 
 export const permissionsRoutes = Router();
 
-permissionsRoutes.get('/', authMiddleware, authorize(['permissions:show']), validateQueryMiddleware(createPaginationSchema()), permissionsController.list);
+permissionsRoutes.get('/', authMiddleware, authorize(['permissions:show']), validateQueryMiddleware(permissionsListQuerySchema), permissionsController.list);
 permissionsRoutes.get('/:id', authMiddleware, authorize(['permissions:show']), validateParamsMiddleware(idParamSchema), permissionsController.show);
 permissionsRoutes.post('/', authMiddleware, authorize(['permissions:create']), validateDataMiddleware(permissionsCreateSchema), permissionsController.create);
 permissionsRoutes.patch(

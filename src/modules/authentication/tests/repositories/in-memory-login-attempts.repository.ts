@@ -42,4 +42,20 @@ export class InMemoryLoginAttemptsRepository implements ILoginAttemptsRepository
 
         return newAttempt;
     }
+
+    async findByUserId(userId: string, page: number, limit: number): Promise<{ attempts: LoginAttempt[]; total: number }> {
+        const userAttempts = this.items.filter((a) => a.userId === userId).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+        const offset = (page - 1) * limit;
+
+        return {
+            attempts: userAttempts.slice(offset, offset + limit),
+            total: userAttempts.length,
+        };
+    }
+
+    async deleteOlderThan(beforeDate: Date): Promise<number> {
+        const beforeCount = this.items.length;
+        this.items = this.items.filter((a) => a.createdAt >= beforeDate);
+        return beforeCount - this.items.length;
+    }
 }

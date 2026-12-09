@@ -9,13 +9,16 @@ Sentry.init({
     tracesSampleRate: env.SENTRY_TRACES_SAMPLE_RATE ?? defaultTracesSampleRate,
 });
 
+import { redisClient } from '@/common/infra/redis-client.provider';
 import { logger } from '@/common/utils/logger';
+import { testDatabaseConnection } from '@/database';
 import { routes } from '@/routes';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
+import { createHealthCheckHandler } from './http/health-check';
 import { errorHandler } from './http/middlewares/error-handler-middleware';
 
 export const app = express();
@@ -42,5 +45,12 @@ app.use(
 );
 app.use(cookieParser());
 app.use(express.json()); // Permite que o Express entenda JSON no body da requisição
+app.get(
+    '/health',
+    createHealthCheckHandler({
+        checkDatabase: testDatabaseConnection,
+        checkRedis: () => redisClient.ping(),
+    }),
+);
 app.use('/api', routes); // Pluga o nosso Hub Central de rotas na aplicação com o prefixo '/api'
 app.use(errorHandler); // O interceptador de erros sempre no final!

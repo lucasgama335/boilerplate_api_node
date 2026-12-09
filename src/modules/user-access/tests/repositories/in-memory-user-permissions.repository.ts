@@ -32,6 +32,26 @@ export class InMemoryUserPermissionsRepository implements IUserPermissionsReposi
         return ids.every((id) => existingIds.includes(id));
     }
 
+    async getPermissionCodesByIds(ids: string[]): Promise<string[]> {
+        if (!ids || ids.length === 0) {
+            return [];
+        }
+
+        const idSet = new Set(ids);
+        return this.permissions.filter((p) => idSet.has(p.id)).map((p) => p.code);
+    }
+
+    async getDirectPermissionsByUserId(userId: string): Promise<Permission[]> {
+        const manualPermIds = this.userPermissionsMap.get(userId) || [];
+        return this.permissions.filter((p) => manualPermIds.includes(p.id));
+    }
+
+    async getDepartmentPermissionsByUserId(userId: string): Promise<Permission[]> {
+        const depIds = this.userDepartmentsMap.get(userId) || [];
+        const depPermIds = [...new Set(depIds.flatMap((dId) => this.departmentPermissionsMap.get(dId) || []))];
+        return this.permissions.filter((p) => depPermIds.includes(p.id));
+    }
+
     async getPermissionsByUserId(userId: string, _tx?: TransactionClient): Promise<Permission[]> {
         const user = this.users.find((u) => u.id === userId);
 
@@ -119,6 +139,13 @@ export class InMemoryUserPermissionsRepository implements IUserPermissionsReposi
             ...user,
             permissions: associatedPermissions,
         };
+    }
+
+    async addPermission(userId: string, permissionId: string, _grantedById?: string): Promise<void> {
+        const currentPerms = this.userPermissionsMap.get(userId) || [];
+        if (!currentPerms.includes(permissionId)) {
+            this.userPermissionsMap.set(userId, [...currentPerms, permissionId]);
+        }
     }
 
     async removePermission(userId: string, permissionId: string): Promise<void> {

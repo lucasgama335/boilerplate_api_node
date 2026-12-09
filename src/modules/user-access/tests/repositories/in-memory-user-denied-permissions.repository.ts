@@ -34,7 +34,14 @@ export class InMemoryUserDeniedPermissionsRepository implements IUserDeniedPermi
     async setDeniedPermissions(userId: string, permissionsIds: string[], _deniedById?: string): Promise<void> {
         // O set() no Map substitui o array antigo pelo novo,
         // imitando perfeitamente o seu `tx.delete()` seguido de `tx.insert()`
-        this.userDeniedPermissionsMap.set(userId, permissionsIds);
+        this.userDeniedPermissionsMap.set(userId, [...new Set(permissionsIds)]);
+    }
+
+    async addDeniedPermission(userId: string, permissionId: string, _deniedById?: string): Promise<void> {
+        const currentDenied = this.userDeniedPermissionsMap.get(userId) || [];
+        if (!currentDenied.includes(permissionId)) {
+            this.userDeniedPermissionsMap.set(userId, [...currentDenied, permissionId]);
+        }
     }
 
     async removeBlockedPermission(userId: string, permissionId: string): Promise<void> {

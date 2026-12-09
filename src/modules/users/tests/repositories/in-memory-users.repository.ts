@@ -1,16 +1,50 @@
 import { IUsersRepository } from '../../repositories/users.repository';
-import { CreateUserDTO, User } from '../../types/users.types';
+import { CreateUserDTO, UpdateUserDTO, User, UsersFilters, UsersFindManyResponse } from '../../types/users.types';
 
 export class InMemoryUsersRepository implements IUsersRepository {
     public items: User[] = [];
     public validDepartmentIds: Set<string> = new Set();
 
-    // Auxiliar para simular a criação de vínculos (se necessário nos testes de outro módulo)
+    // Auxiliares para simular vínculos e permissões de departamentos nos testes
     public userDepartmentsMap: Map<string, string[]> = new Map();
+    public departmentPermissionCodesMap: Map<string, string[]> = new Map();
 
     async checkDepartmentsExist(ids: string[]): Promise<boolean> {
         if (!ids || ids.length === 0) return true;
         return ids.every((id) => this.validDepartmentIds.has(id));
+    }
+
+    async getDepartmentsPermissionCodes(departmentIds: string[]): Promise<string[]> {
+        const codes = departmentIds.flatMap((id) => this.departmentPermissionCodesMap.get(id) ?? []);
+        return [...new Set(codes)];
+    }
+
+    async findMany(page: number, limit: number, filters?: UsersFilters): Promise<UsersFindManyResponse> {
+        let filtered = [...this.items];
+
+        if (filters?.search) {
+            const term = filters.search.toLowerCase();
+            filtered = filtered.filter(
+                (u) => u.firstName.toLowerCase().includes(term) || u.lastName.toLowerCase().includes(term) || u.email.toLowerCase().includes(term),
+            );
+        }
+        if (typeof filters?.isEmailConfirmed === 'boolean') {
+            filtered = filtered.filter((u) => u.isEmailConfirmed === filters.isEmailConfirmed);
+        }
+        if (filters?.startDate) {
+            filtered = filtered.filter((u) => u.createdAt >= filters.startDate!);
+        }
+        if (filters?.endDate) {
+            filtered = filtered.filter((u) => u.createdAt <= filters.endDate!);
+        }
+
+        filtered.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+        const offset = (page - 1) * limit;
+        return {
+            users: filtered.slice(offset, offset + limit),
+            total: filtered.length,
+        };
     }
 
     async findByEmail(email: string): Promise<User | null> {
@@ -41,10 +75,27 @@ export class InMemoryUsersRepository implements IUsersRepository {
         this.items.push(newUser);
 
         if (departmentsList && departmentsList.length > 0) {
-            this.userDepartmentsMap.set(newUser.id, departmentsList);
+            this.userDepartmentsMap.set(newUser.id, [...new Set(departmentsList)]);
         }
 
         return newUser;
+    }
+
+    async update(userId: string, data: UpdateUserDTO): Promise<User | null> {
+        const index = this.items.findIndex((u) => u.id === userId);
+        if (index === -1) return null;
+
+        this.items[index] = {
+            ...this.items[index],
+            ...data,
+            updatedAt: new Date(),
+        };
+        return this.items[index];
+    }
+
+    async delete(userId: string): Promise<void> {
+        this.items = this.items.filter((u) => u.id !== userId);
+        this.userDepartmentsMap.delete(userId);
     }
 
     async isUserSuperAdmin(userId: string): Promise<boolean> {

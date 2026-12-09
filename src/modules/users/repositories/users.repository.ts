@@ -1,15 +1,19 @@
 import { DatabaseType } from '@/database';
-import { departments, userDepartments, users } from '@/database/schema';
-import { eq, inArray } from 'drizzle-orm';
-import { CreateUserDTO, User } from '../types/users.types';
+import { departmentPermissions, departments, permissions, userDepartments, users } from '@/database/schema';
+import { and, count, desc, eq, gte, ilike, inArray, lte, or } from 'drizzle-orm';
+import { CreateUserDTO, UpdateUserDTO, User, UsersFilters, UsersFindManyResponse } from '../types/users.types';
 
 export interface IUsersRepository {
     checkDepartmentsExist(ids: string[]): Promise<boolean>;
+    getDepartmentsPermissionCodes(departmentIds: string[]): Promise<string[]>;
 
+    findMany(page: number, limit: number, filters?: UsersFilters): Promise<UsersFindManyResponse>;
     findByEmail(email: string): Promise<User | null>;
     findById(id: string): Promise<User | null>;
 
     create(data: CreateUserDTO, grantedById?: string): Promise<User>;
+    update(userId: string, data: UpdateUserDTO): Promise<User | null>;
+    delete(userId: string): Promise<void>;
 
     isUserSuperAdmin(userId: string): Promise<boolean>;
 
@@ -29,9 +33,55 @@ export class DrizzleUsersRepository implements IUsersRepository {
             return true;
         }
 
-        const found = await this.db.select({ id: departments.id }).from(departments).where(inArray(departments.id, ids));
+        const uniqueIds = [...new Set(ids)];
+        const found = await this.db.select({ id: departments.id }).from(departments).where(inArray(departments.id, uniqueIds));
 
-        return found.length === ids.length;
+        return found.length === uniqueIds.length;
+    }
+
+    async getDepartmentsPermissionCodes(departmentIds: string[]): Promise<string[]> {
+        if (!departmentIds || departmentIds.length === 0) {
+            return [];
+        }
+
+        const results = await this.db
+            .selectDistinct({ code: permissions.code })
+            .from(departmentPermissions)
+            .innerJoin(permissions, eq(departmentPermissions.permissionId, permissions.id))
+            .where(inArray(departmentPermissions.departmentId, departmentIds));
+
+        return results.map((row) => row.code);
+    }
+
+    async findMany(page: number, limit: number, filters?: UsersFilters): Promise<UsersFindManyResponse> {
+        const offset = (page - 1) * limit;
+        const conditions = [];
+
+        if (filters?.search) {
+            const pattern = `%${filters.search}%`;
+            conditions.push(or(ilike(users.firstName, pattern), ilike(users.lastName, pattern), ilike(users.email, pattern)));
+        }
+        if (typeof filters?.isEmailConfirmed === 'boolean') {
+            conditions.push(eq(users.isEmailConfirmed, filters.isEmailConfirmed));
+        }
+        if (filters?.startDate) {
+            conditions.push(gte(users.createdAt, filters.startDate));
+        }
+        if (filters?.endDate) {
+            conditions.push(lte(users.createdAt, filters.endDate));
+        }
+
+        const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+        const [countResult, items] = await Promise.all([
+            this.db.select({ count: count() }).from(users).where(whereClause),
+            this.db.select().from(users).where(whereClause).orderBy(desc(users.createdAt)).limit(limit).offset(offset),
+        ]);
+
+        return {
+            users: items,
+            total: Number(countResult[0]?.count ?? 0),
+        };
     }
 
     async findByEmail(email: string): Promise<User | null> {
@@ -53,7 +103,8 @@ export class DrizzleUsersRepository implements IUsersRepository {
 
             // Vincula o usuário aos departamentos
             if (departmentsList && departmentsList.length > 0) {
-                const departmentsToInsert = departmentsList.map((depId) => ({
+                const uniqueDepartments = [...new Set(departmentsList)];
+                const departmentsToInsert = uniqueDepartments.map((depId) => ({
                     departmentId: depId,
                     userId: user.id,
                     grantedById: grantedById ?? null,
@@ -64,6 +115,20 @@ export class DrizzleUsersRepository implements IUsersRepository {
 
             return { ...user };
         });
+    }
+
+    async update(userId: string, data: UpdateUserDTO): Promise<User | null> {
+        const [result] = await this.db
+            .update(users)
+            .set({ ...data, updatedAt: new Date() })
+            .where(eq(users.id, userId))
+            .returning();
+
+        return result || null;
+    }
+
+    async delete(userId: string): Promise<void> {
+        await this.db.delete(users).where(eq(users.id, userId));
     }
 
     async isUserSuperAdmin(userId: string): Promise<boolean> {

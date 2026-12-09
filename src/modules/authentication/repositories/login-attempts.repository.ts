@@ -1,5 +1,6 @@
 import { DatabaseType } from '@/database';
 import { loginAttempts } from '@/database/schema';
+import { count, desc, eq, lt } from 'drizzle-orm';
 import { LoginAttempt } from '../types/authentication.types';
 
 export interface ILoginAttemptsRepository {
@@ -14,6 +15,8 @@ export interface ILoginAttemptsRepository {
         email?: string,
         userId?: string,
     ): Promise<LoginAttempt | null>;
+    findByUserId(userId: string, page: number, limit: number): Promise<{ attempts: LoginAttempt[]; total: number }>;
+    deleteOlderThan(beforeDate: Date): Promise<number>;
 }
 
 export class DrizzleLoginAttemptsRepository implements ILoginAttemptsRepository {
@@ -36,5 +39,24 @@ export class DrizzleLoginAttemptsRepository implements ILoginAttemptsRepository 
             .returning();
 
         return attempt || null;
+    }
+
+    async findByUserId(userId: string, page: number, limit: number): Promise<{ attempts: LoginAttempt[]; total: number }> {
+        const offset = (page - 1) * limit;
+        const [countResult, attempts] = await Promise.all([
+            this.db.select({ count: count() }).from(loginAttempts).where(eq(loginAttempts.userId, userId)),
+            this.db.select().from(loginAttempts).where(eq(loginAttempts.userId, userId)).orderBy(desc(loginAttempts.createdAt)).limit(limit).offset(offset),
+        ]);
+
+        return {
+            attempts,
+            total: Number(countResult[0]?.count ?? 0),
+        };
+    }
+
+    async deleteOlderThan(beforeDate: Date): Promise<number> {
+        const deleted = await this.db.delete(loginAttempts).where(lt(loginAttempts.createdAt, beforeDate)).returning({ id: loginAttempts.id });
+
+        return deleted.length;
     }
 }

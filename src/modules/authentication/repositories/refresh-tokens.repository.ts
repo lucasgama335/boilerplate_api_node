@@ -1,6 +1,6 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { refreshTokens } from '@/database/schema';
-import { and, eq, isNull, not } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, not, or } from 'drizzle-orm';
 import { RefreshToken } from '../types/authentication.types';
 
 export interface IRefreshTokensRepository {
@@ -16,9 +16,12 @@ export interface IRefreshTokensRepository {
         deviceType: string | null,
         db?: TransactionClient,
     ): Promise<string>;
+    findById(id: string): Promise<RefreshToken | null>;
     findByTokenHash(hashedToken: string): Promise<RefreshToken | null>;
+    findActiveByUserId(userId: string): Promise<RefreshToken[]>;
     revokeToken(id: string, db?: TransactionClient): Promise<boolean>;
     revokeAllTokensByUser(userId: string, exceptHashedToken?: string, db?: TransactionClient): Promise<void>;
+    deleteExpiredOrOldRevoked(revokedBeforeDate: Date): Promise<number>;
     transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
 }
 
@@ -57,10 +60,24 @@ export class DrizzleRefreshsTokenRepository implements IRefreshTokensRepository 
         return tokenRecord.id;
     }
 
+    async findById(id: string): Promise<RefreshToken | null> {
+        const [tokenRecord] = await this.db.select().from(refreshTokens).where(eq(refreshTokens.id, id));
+
+        return tokenRecord || null;
+    }
+
     async findByTokenHash(hashedToken: string): Promise<RefreshToken | null> {
         const [tokenRecord] = await this.db.select().from(refreshTokens).where(eq(refreshTokens.hashedToken, hashedToken));
 
         return tokenRecord || null;
+    }
+
+    async findActiveByUserId(userId: string): Promise<RefreshToken[]> {
+        return this.db
+            .select()
+            .from(refreshTokens)
+            .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt), gt(refreshTokens.expiresAt, new Date())))
+            .orderBy(desc(refreshTokens.createdAt));
     }
 
     async revokeToken(id: string, db?: TransactionClient): Promise<boolean> {
@@ -90,6 +107,15 @@ export class DrizzleRefreshsTokenRepository implements IRefreshTokensRepository 
             .update(refreshTokens)
             .set({ revokedAt: new Date() })
             .where(and(...conditions));
+    }
+
+    async deleteExpiredOrOldRevoked(revokedBeforeDate: Date): Promise<number> {
+        const deleted = await this.db
+            .delete(refreshTokens)
+            .where(or(lt(refreshTokens.expiresAt, new Date()), lt(refreshTokens.revokedAt, revokedBeforeDate)))
+            .returning({ id: refreshTokens.id });
+
+        return deleted.length;
     }
 
     async transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T> {

@@ -743,4 +743,48 @@ describe('loginUser', () => {
             expect(result).toEqual({ accessToken: null });
         });
     });
+
+    describe('[methods]: #listActiveSessions, #revokeSessionById & #listLoginAttempts', () => {
+        it('deve listar apenas sessões ativas do usuário sem expor hashedToken e marcando isCurrent', async () => {
+            const future = new Date(Date.now() + 60_000 * 60);
+            const past = new Date(Date.now() - 60_000);
+            const currentRaw = 'current-session-raw';
+
+            await refreshTokensRepository.create('user-1', hashToken(currentRaw), future, IP, null, null, null, 'Windows', 'desktop');
+            await refreshTokensRepository.create('user-1', hashToken('other-session'), future, IP, null, null, null, 'iOS', 'mobile');
+            await refreshTokensRepository.create('user-1', hashToken('expired-session'), past, IP, null, null, null, 'Linux', 'desktop');
+            await refreshTokensRepository.create('user-2', hashToken('another-user'), future, IP, null, null, null, 'Linux', 'desktop');
+
+            const sessions = await authenticationService.listActiveSessions('user-1', currentRaw);
+
+            expect(sessions).toHaveLength(2);
+            expect(sessions.every((s) => !('hashedToken' in s))).toBe(true);
+            expect(sessions.filter((s) => s.isCurrent)).toHaveLength(1);
+        });
+
+        it('deve revogar uma sessão específica pertencente ao usuário e rejeitar 404 para sessão de outro usuário', async () => {
+            const future = new Date(Date.now() + 60_000 * 60);
+            const sessionId = await refreshTokensRepository.create('user-1', hashToken('s1'), future, IP, null, null, null, null, null);
+            const otherSessionId = await refreshTokensRepository.create('user-2', hashToken('s2'), future, IP, null, null, null, null, null);
+
+            await authenticationService.revokeSessionById('user-1', sessionId);
+            const revokedRecord = await refreshTokensRepository.findById(sessionId);
+            expect(revokedRecord?.revokedAt).not.toBeNull();
+
+            await expect(authenticationService.revokeSessionById('user-1', otherSessionId)).rejects.toMatchObject({
+                statusCode: 404,
+            });
+        });
+
+        it('deve listar o histórico paginado de login_attempts do usuário', async () => {
+            await loginAttemptsRepository.generateAttempt('success', IP, null, null, null, 'Windows', 'desktop', 'u1@example.com', 'user-1');
+            await loginAttemptsRepository.generateAttempt('fail', IP, null, null, null, 'Windows', 'desktop', 'u1@example.com', 'user-1');
+            await loginAttemptsRepository.generateAttempt('success', IP, null, null, null, 'Linux', 'desktop', 'u2@example.com', 'user-2');
+
+            const result = await authenticationService.listLoginAttempts('user-1', 1, 10);
+
+            expect(result.attempts).toHaveLength(2);
+            expect(result.meta).toEqual({ page: 1, limit: 10, total: 2, totalPages: 1 });
+        });
+    });
 });

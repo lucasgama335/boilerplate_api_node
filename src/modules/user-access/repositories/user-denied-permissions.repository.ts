@@ -7,6 +7,7 @@ export interface IUserDeniedPermissionsRepository {
     checkPermissionsExist(ids: string[]): Promise<boolean>;
     getRawDeniedPermissions(userId: string, tx?: TransactionClient): Promise<Permission[]>;
     setDeniedPermissions(userId: string, permissions: string[], grantedById?: string): Promise<void>;
+    addDeniedPermission(userId: string, permissionId: string, deniedById?: string): Promise<void>;
     removeBlockedPermission(userId: string, permissionId: string): Promise<void>;
     removeAllBlockedPermissions(userId: string): Promise<void>;
 }
@@ -19,9 +20,10 @@ export class DrizzleUserDeniedPermissionsRepository implements IUserDeniedPermis
             return true;
         }
 
-        const found = await this.db.select({ id: permissions.id }).from(permissions).where(inArray(permissions.id, ids));
+        const uniqueIds = [...new Set(ids)];
+        const found = await this.db.select({ id: permissions.id }).from(permissions).where(inArray(permissions.id, uniqueIds));
 
-        return found.length === ids.length;
+        return found.length === uniqueIds.length;
     }
 
     async getRawDeniedPermissions(userId: string): Promise<Permission[]> {
@@ -39,8 +41,9 @@ export class DrizzleUserDeniedPermissionsRepository implements IUserDeniedPermis
             await tx.delete(userDeniedPermissions).where(eq(userDeniedPermissions.userId, userId));
 
             // 2. Insere as novas permissões se houverem
-            if (permissionsIds.length > 0) {
-                const relationsToInsert = permissionsIds.map((permissionId) => ({
+            const uniqueIds = [...new Set(permissionsIds)];
+            if (uniqueIds.length > 0) {
+                const relationsToInsert = uniqueIds.map((permissionId) => ({
                     permissionId,
                     userId,
                     deniedById: deniedById ?? null,
@@ -49,6 +52,13 @@ export class DrizzleUserDeniedPermissionsRepository implements IUserDeniedPermis
                 await tx.insert(userDeniedPermissions).values(relationsToInsert);
             }
         });
+    }
+
+    async addDeniedPermission(userId: string, permissionId: string, deniedById?: string): Promise<void> {
+        await this.db
+            .insert(userDeniedPermissions)
+            .values({ userId, permissionId, deniedById: deniedById ?? null })
+            .onConflictDoNothing();
     }
 
     async removeBlockedPermission(userId: string, permissionId: string): Promise<void> {

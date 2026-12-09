@@ -8,6 +8,7 @@ export interface IUserDepartmentsRepository {
     getDepartmentsIdsByUserId(userId: string): Promise<string[]>;
     getDepartmentUsers(departmentId: string): Promise<string[]>;
     setDepartment(userId: string, departmentId: string, grantedById?: string): Promise<void>;
+    setDepartments(userId: string, departmentIds: string[], grantedById?: string): Promise<void>;
     removeDepartment(userId: string, departmentId: string): Promise<void>;
     removeAllDepartments(userId: string): Promise<void>;
 }
@@ -44,6 +45,23 @@ export class DrizzleUserDepartmentsRepository implements IUserDepartmentsReposit
 
     async setDepartment(userId: string, departmentId: string, grantedById?: string): Promise<void> {
         await this.db.insert(userDepartments).values({ userId, departmentId, grantedById }).onConflictDoNothing();
+    }
+
+    async setDepartments(userId: string, departmentIds: string[], grantedById?: string): Promise<void> {
+        await this.db.transaction(async (tx) => {
+            await tx.delete(userDepartments).where(eq(userDepartments.userId, userId));
+
+            const uniqueIds = [...new Set(departmentIds)];
+            if (uniqueIds.length > 0) {
+                const relationsToInsert = uniqueIds.map((departmentId) => ({
+                    userId,
+                    departmentId,
+                    grantedById: grantedById ?? null,
+                }));
+
+                await tx.insert(userDepartments).values(relationsToInsert);
+            }
+        });
     }
 
     async removeDepartment(userId: string, departmentId: string): Promise<void> {

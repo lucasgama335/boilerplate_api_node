@@ -18,6 +18,10 @@ export type RefreshTokenWithSafeUser = RefreshToken & {
     user: SafeUser; // Ideal para rotas que listam as sessões ativas do usuário
 };
 
+export type SafeSession = Omit<RefreshToken, 'hashedToken'> & {
+    isCurrent: boolean;
+};
+
 // ==========================================
 // LOGIN ATTEMPTS
 // ==========================================
@@ -25,6 +29,16 @@ export type RefreshTokenWithSafeUser = RefreshToken & {
 // Tipos Base
 export type LoginAttempt = typeof loginAttempts.$inferSelect;
 export type CreateLoginAttempt = typeof loginAttempts.$inferInsert;
+
+export interface PaginatedLoginAttemptsResponse {
+    attempts: LoginAttempt[];
+    meta: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+    };
+}
 
 // Composições
 export type LoginAttemptWithUser = LoginAttempt & {

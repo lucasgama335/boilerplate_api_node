@@ -45,8 +45,19 @@ export class InMemoryRefreshTokensRepository implements IRefreshTokensRepository
         return newToken.id;
     }
 
+    async findById(id: string): Promise<RefreshToken | null> {
+        return this.items.find((token) => token.id === id) || null;
+    }
+
     async findByTokenHash(hashedToken: string): Promise<RefreshToken | null> {
         return this.items.find((token) => token.hashedToken === hashedToken) || null;
+    }
+
+    async findActiveByUserId(userId: string): Promise<RefreshToken[]> {
+        const now = new Date();
+        return this.items
+            .filter((token) => token.userId === userId && token.revokedAt === null && token.expiresAt > now)
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     }
 
     async revokeToken(id: string, _db?: TransactionClient): Promise<boolean> {
@@ -78,6 +89,17 @@ export class InMemoryRefreshTokensRepository implements IRefreshTokensRepository
                 this.items[i].updatedAt = now;
             }
         }
+    }
+
+    async deleteExpiredOrOldRevoked(revokedBeforeDate: Date): Promise<number> {
+        const now = new Date();
+        const beforeCount = this.items.length;
+        this.items = this.items.filter((token) => {
+            const isExpired = token.expiresAt < now;
+            const isOldRevoked = token.revokedAt !== null && token.revokedAt < revokedBeforeDate;
+            return !isExpired && !isOldRevoked;
+        });
+        return beforeCount - this.items.length;
     }
 
     async transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T> {

@@ -1,45 +1,9 @@
-import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { InMemoryUserDepartmentsRepository } from '@/modules/departments/tests/repositories/in-memory-user-departments.repository';
 import { Permission } from '@/modules/permissions/types/permissions.types';
 import { IRedisCache, UserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { InMemoryUserPermissionsRepository } from '@/modules/user-access/tests/repositories/in-memory-user-permissions.repository';
 import { User } from '@/modules/users/types/users.types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-// ---------------------------------------------------------------------------
-// Fakes locais (ainda não existem no projeto para estas duas interfaces)
-// ---------------------------------------------------------------------------
-
-class InMemoryUserDepartmentsRepository implements IUserDepartmentsRepository {
-    // userId -> departmentIds[]
-    public userDepartmentsMap: Map<string, string[]> = new Map();
-
-    async getDepartmentsByUserId(userId: string): Promise<string[]> {
-        return this.userDepartmentsMap.get(userId) || [];
-    }
-
-    async getDepartmentUsers(departmentId: string): Promise<string[]> {
-        return [...this.userDepartmentsMap.entries()].filter(([, deptIds]) => deptIds.includes(departmentId)).map(([userId]) => userId);
-    }
-
-    async setDepartment(userId: string, departmentId: string): Promise<void> {
-        const current = this.userDepartmentsMap.get(userId) || [];
-        if (!current.includes(departmentId)) {
-            this.userDepartmentsMap.set(userId, [...current, departmentId]);
-        }
-    }
-
-    async removeDepartment(userId: string, departmentId: string): Promise<void> {
-        const current = this.userDepartmentsMap.get(userId) || [];
-        this.userDepartmentsMap.set(
-            userId,
-            current.filter((id) => id !== departmentId),
-        );
-    }
-
-    async removeAllDepartments(userId: string): Promise<void> {
-        this.userDepartmentsMap.delete(userId);
-    }
-}
 
 class InMemoryRedisCache implements IRedisCache {
     private readonly store = new Map<string, string>();

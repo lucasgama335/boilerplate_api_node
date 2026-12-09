@@ -151,7 +151,12 @@ Rotas sensíveis possuem limitadores em duas camadas (por **IP** e por **e-mail/
 
 ---
 
-## 5. Mapa Completo de Rotas (`/api`)
+## 5. Mapa Completo de Rotas (`/api` e `/health`)
+
+### 5.0. Infraestrutura (`/health` — `app.ts` / `health-check.ts`)
+| Método & Rota | Proteção / Rate Limit | Funcionalidade |
+| :--- | :--- | :--- |
+| `GET /health` | Pública | Verifica conectividade com PostgreSQL e Redis; retorna `200` (`ok`), `200` (`degraded` se apenas o Redis estiver indisponível, compatível com fail-open) ou `503` (`error` se o PostgreSQL estiver fora). |
 
 ### 5.1. Autenticação (`/api/auth` — `authentication.routes.ts`)
 | Método & Rota | Proteção / Rate Limit | Funcionalidade |
@@ -163,13 +168,20 @@ Rotas sensíveis possuem limitadores em duas camadas (por **IP** e por **e-mail/
 | `POST /api/auth/change-password` | `authMiddleware`, `emailConfirmationMiddleware`, Rate Limit (`changePasswordId`) | Valida a senha atual, atualiza para a nova senha, revoga sessões antigas (preservando o refresh token atual se enviado no cookie) e retorna um novo `accessToken`. |
 | `POST /api/auth/logout` | `authMiddleware` | Valida a titularidade do `refreshToken` do cookie (`tokenRecord.userId === req.user.id`), revoga-o no banco e limpa o cookie. |
 | `POST /api/auth/logout-all-devices` | `authMiddleware` | Revoga todos os access tokens (`tokensRevokedAt`) e todos os refresh tokens do usuário; se `keepCurrentSession: true`, preserva o refresh token atual e retorna um novo `accessToken`. |
+| `GET /api/auth/sessions` | `authMiddleware`, `emailConfirmationMiddleware` | Lista sessões ativas (refresh tokens válidos e não revogados) do usuário autenticado, sem expor `hashedToken` e marcando `isCurrent`. |
+| `DELETE /api/auth/sessions/:id` | `authMiddleware`, `emailConfirmationMiddleware` | Revoga uma sessão específica por UUID (validando que pertence ao usuário autenticado). |
+| `GET /api/auth/login-attempts` | `authMiddleware`, `emailConfirmationMiddleware` | Lista o histórico paginado de tentativas de login (`login_attempts`) do usuário autenticado. |
 
 ### 5.2. Usuários (`/api/users` — `users.routes.ts`)
 | Método & Rota | Proteção / Rate Limit | Funcionalidade |
 | :--- | :--- | :--- |
+| `GET /api/users` | `authMiddleware`, `authorize(['users:show'])` | Lista usuários paginados e sanitizados com filtros (`search`, `isEmailConfirmed`, `startDate`, `endDate`). |
 | `GET /api/users/me` | `authMiddleware`, `emailConfirmationMiddleware` | Retorna o perfil sanitizado (`SafeUser`) do usuário autenticado. |
+| `PATCH /api/users/me` | `authMiddleware`, `emailConfirmationMiddleware` | Atualiza dados básicos (`firstName`, `lastName`) do próprio perfil autenticado. |
 | `GET /api/users/:id` | `authMiddleware`, `authorize(['users:show'])` | Retorna o perfil sanitizado de um usuário específico por UUID. |
-| `POST /api/users/register` | `authMiddleware`, `authorize(['users:create'])`, Rate Limit (`registerIp`) | Cria um novo usuário (com vínculo opcional a `departments` existentes) e gera token de confirmação de e-mail. *(Em `development`, imprime no console; falta provedor de e-mail.)* |
+| `PATCH /api/users/:id` | `authMiddleware`, `authorize(['users:update'])` | Atualiza dados de um usuário (com proteção anti-escalação para contas `isSuperUser`); caso o e-mail mude, marca `isEmailConfirmed = false`, revoga sessões ativas e gera novo token de confirmação. |
+| `DELETE /api/users/:id` | `authMiddleware`, `authorize(['users:delete'])` | Remove um usuário (impede autoexclusão e exclusão de `isSuperUser` por não-super-admin), revoga sessões e invalida cache de permissões. |
+| `POST /api/users/register` | `authMiddleware`, `authorize(['users:create'])`, Rate Limit (`registerIp`) | Cria um novo usuário (com vínculo opcional a `departments` existentes e validação anti-escalação de privilégio) e gera token de confirmação de e-mail. *(Em `development`, imprime no console; falta provedor de e-mail.)* |
 | `POST /api/users/confirm-email` | Rate Limit (`confirmEmailIp`) | Valida o JWT de confirmação (`purpose: 'email-confirmation'` e segredo dinâmico com `isEmailConfirmed`) e ativa `isEmailConfirmed = true`. |
 | `POST /api/users/resend-confirmation-email` | Rate Limit (`resendConfirmationEmailIp`, `resendConfirmationEmailAccount`) | Executa `simulateHashDelay` e gera novo token de confirmação de e-mail caso a conta exista e ainda não esteja confirmada (retorno silencioso para evitar enumeração). |
 | `GET /api/users/test-crash` | Apenas quando `NODE_ENV !== 'production'` | Rota auxiliar de debug que força um erro não tratado para testar o `errorHandler` e o Sentry. |
@@ -186,7 +198,7 @@ Rotas sensíveis possuem limitadores em duas camadas (por **IP** e por **e-mail/
 ### 5.4. Permissões (`/api/permissions` — `permissions.routes.ts`)
 | Método & Rota | Proteção / Rate Limit | Funcionalidade |
 | :--- | :--- | :--- |
-| `GET /api/permissions` | `authMiddleware`, `authorize(['permissions:show'])` | Lista permissões paginadas (`page`, `limit`). |
+| `GET /api/permissions` | `authMiddleware`, `authorize(['permissions:show'])` | Lista permissões paginadas com filtros (`code`, `startDate`, `endDate`). |
 | `GET /api/permissions/:id` | `authMiddleware`, `authorize(['permissions:show'])` | Retorna os detalhes de uma permissão por UUID. |
 | `POST /api/permissions` | `authMiddleware`, `authorize(['permissions:create'])` | Cria uma nova permissão (`code` no padrão `recurso:acao` e `description`). |
 | `PATCH /api/permissions/:id` | `authMiddleware`, `authorize(['permissions:update'])` | Atualiza `code`/`description`; se o `code` mudar, invalida o cache Redis dos usuários que possuem a permissão (direta ou via departamento). |
@@ -195,8 +207,16 @@ Rotas sensíveis possuem limitadores em duas camadas (por **IP** e por **e-mail/
 ### 5.5. Acesso de Usuários (`/api/userAccess` — `user-access.routes.ts`)
 | Método & Rota | Proteção / Rate Limit | Funcionalidade |
 | :--- | :--- | :--- |
-| `POST /api/userAccess/:id` | `authMiddleware`, `authorize(['userAccess:manage'])` | Substitui a lista de permissões concedidas diretamente ao usuário (`user_permissions`), invalida o cache Redis e retorna o usuário com as permissões efetivas. |
-| `POST /api/userAccess/deny/:id` | `authMiddleware`, `authorize(['userAccess:manage'])` | Substitui a lista de permissões explicitamente negadas (`user_denied_permissions`), invalida o cache Redis e retorna as permissões efetivas resultantes (permitidas menos negadas). |
+| `GET /api/userAccess/:id` | `authMiddleware`, `authorize(['userAccess:show'])` | Retorna a visão completa de acessos do usuário (`departments`, `directPermissions`, `departmentPermissions`, `deniedPermissions`, `effectivePermissions`). |
+| `POST /api/userAccess/:id` | `authMiddleware`, `authorize(['userAccess:manage'])` | Substitui a lista de permissões concedidas diretamente ao usuário (`user_permissions`) com travas anti-escalação e invalida o cache Redis. |
+| `POST /api/userAccess/:id/permissions/:permissionId` | `authMiddleware`, `authorize(['userAccess:manage'])` | Concede uma única permissão direta ao usuário (idempotente) com travas anti-escalação e invalida o cache. |
+| `DELETE /api/userAccess/:id/permissions/:permissionId` | `authMiddleware`, `authorize(['userAccess:manage'])` | Remove uma única permissão direta do usuário e invalida o cache. |
+| `POST /api/userAccess/deny/:id` | `authMiddleware`, `authorize(['userAccess:manage'])` | Substitui a lista de permissões explicitamente negadas (`user_denied_permissions`), invalida o cache Redis e retorna as permissões efetivas resultantes. |
+| `POST /api/userAccess/deny/:id/:permissionId` | `authMiddleware`, `authorize(['userAccess:manage'])` | Adiciona uma única negação explícita ao usuário e invalida o cache. |
+| `DELETE /api/userAccess/deny/:id/:permissionId` | `authMiddleware`, `authorize(['userAccess:manage'])` | Remove uma única negação explícita do usuário e invalida o cache. |
+| `PUT /api/userAccess/:id/departments` | `authMiddleware`, `authorize(['userAccess:manage'])` | Substitui os departamentos vinculados ao usuário (`user_departments`) com travas anti-escalação e invalida o cache. |
+| `POST /api/userAccess/:id/departments/:departmentId` | `authMiddleware`, `authorize(['userAccess:manage'])` | Vincula um departamento ao usuário e invalida o cache. |
+| `DELETE /api/userAccess/:id/departments/:departmentId` | `authMiddleware`, `authorize(['userAccess:manage'])` | Remove o vínculo de um departamento do usuário e invalida o cache. |
 
 ---
 
@@ -209,32 +229,19 @@ Rotas sensíveis possuem limitadores em duas camadas (por **IP** e por **e-mail/
 
 ---
 
-## 7. TODO — Sistemas e Rotas Faltantes
+## 7. TODO — Sistemas Pendentes (Implementação Futura)
 
-### 7.1. Sistemas e Infraestrutura Pendentes
 - [ ] **Autenticação em Dois Fatores (2FA / TOTP):**
-  - As colunas `totpSecret` e `isTwoFactorEnabled` já existem em `users` (e `totpSecret` já é ocultado por `toSafeUser` e `sanitizeBody`), mas falta implementar o fluxo completo: geração de segredo TOTP + QR Code, confirmação/ativação do 2FA, desafio de segundo fator no `login` (token temporário pré-2FA), desativação e códigos de recuperação (*backup codes*).
+  - As colunas `totpSecret` e `isTwoFactorEnabled` já existem em `users` (e `totpSecret` já é ocultado por `toSafeUser` e `sanitizeBody`), faltando implementar o fluxo completo: geração de segredo TOTP + QR Code, confirmação/ativação do 2FA, desafio de segundo fator no `login`, desativação e códigos de recuperação (*backup codes*).
 - [ ] **Provedor de E-mail (`EmailProvider`):**
-  - Há `TODO`s em `AuthenticationService.createResetPassword` e `UserService.registerUser` / `resendConfirmEmail`. Hoje os tokens de reset de senha e confirmação de e-mail só são logados no console em `NODE_ENV === 'development'`.
-- [ ] **CRUD completo de Usuários (`modules/users`):**
-  - Faltam rotas para listagem paginada (`GET /api/users`), atualização cadastral (`PATCH /api/users/:id` e `PATCH /api/users/me`), fluxo de alteração de e-mail com reconfirmação e remoção/desativação de usuário (`DELETE /api/users/:id`).
-- [ ] **Gestão de Sessões Ativas e Histórico de Login:**
-  - Expor endpoints para o usuário listar suas sessões ativas (`refresh_tokens` não revogados), revogar uma sessão específica por ID e consultar seu histórico de `login_attempts`.
-- [ ] **Rotina de Limpeza (Cleanup / Cron):**
-  - Job periódico para remover `refresh_tokens` expirados/revogados antigos e arquivar/limpar `login_attempts` antigos.
-- [ ] **Endpoint de Healthcheck (`GET /health`):**
-  - Rota pública para monitoramento de disponibilidade da API, PostgreSQL e Redis em produção.
-- [ ] **Correção dos 4 erros pré-existentes no `npm run build` (`tsc`):**
-  - Ajustar a propriedade `enableLogs` em `Sentry.init` (`src/common/app.ts`) e atualizar os mocks/fakes desatualizados em `user-access.provider.spec.ts` e `user-access.service.spec.ts`.
+  - Há `TODO`s em `AuthenticationService.createResetPassword` e `UserService.registerUser` / `updateUser` / `resendConfirmEmail`. Atualmente os tokens de reset de senha e confirmação de e-mail são apenas logados no console em `NODE_ENV === 'development'`.
 
-### 7.2. Rotas e Regras Faltantes no Sistema de Permissões (`userAccess`, `departments`, `permissions`)
-- [ ] **Consultar acessos de um usuário (`GET /api/userAccess/:id`):**
-  - Hoje só existem rotas `POST` para sobrescrever permissões; falta uma rota de leitura detalhando permissões diretas, permissões herdadas via departamentos, permissões negadas e o resultado efetivo final.
-- [ ] **Adição e remoção granular de permissões (`userAccess`):**
-  - Hoje `POST /api/userAccess/:id` e `POST /api/userAccess/deny/:id` substituem o conjunto inteiro (`DELETE` + `INSERT`). Faltam rotas unitárias (ex.: `POST` / `DELETE /api/userAccess/:id/permissions/:permissionId` e `/api/userAccess/deny/:id/:permissionId`), aproveitando métodos como `removePermission` que já existem em `DrizzleUserPermissionsRepository`.
-- [ ] **Gestão de Departamentos do Usuário (`user_departments`):**
-  - Não existem rotas para vincular, listar ou remover departamentos de um usuário após o cadastro (ex.: `PUT /api/userAccess/:id/departments` ou `POST`/`DELETE /api/users/:id/departments`), apesar da tabela `user_departments` e do `UserDepartmentsRepository` já existirem.
-- [ ] **Aplicar filtros na listagem de permissões (`GET /api/permissions`):**
-  - O schema `permissionsListQuerySchema` (com `code`, `startDate`, `endDate`) já foi criado em `permissions.schemas.ts`, mas `permissions.routes.ts` ainda usa `createPaginationSchema()` sem filtros e `permissions.controller.ts` espera `PermissionsListQuery`.
-- [ ] **Travas anti-escalação de privilégio:**
-  - Impedir que usuários com `userAccess:manage` ou `users:create` (caso não sejam `isSuperUser`) concedam permissões/departamentos que eles próprios não possuem, alterem as próprias permissões ou modifiquem contas `isSuperUser`.
+### Concluídos recentemente
+- [x] CRUD completo de Usuários (`GET /api/users`, `PATCH /api/users/me`, `PATCH /api/users/:id`, `DELETE /api/users/:id`).
+- [x] Gestão de Sessões Ativas (`GET /api/auth/sessions`, `DELETE /api/auth/sessions/:id`) e Histórico de Login (`GET /api/auth/login-attempts`).
+- [x] Rotina periódica de limpeza (`src/common/jobs/session-cleanup.job.ts` iniciada em `src/server.ts`).
+- [x] Endpoint de Healthcheck (`GET /health`).
+- [x] Filtros na listagem de permissões (`permissionsListQuerySchema` em `GET /api/permissions`).
+- [x] Visão completa de acessos (`GET /api/userAccess/:id`), rotas granulares de permissões/negações e gestão de `user_departments`.
+- [x] Travas anti-escalação de privilégio em `UserAccessService` e `UserService`.
+- [x] Correção dos 4 erros de tipagem no `npm run build` (`tsc && tsc-alias`).

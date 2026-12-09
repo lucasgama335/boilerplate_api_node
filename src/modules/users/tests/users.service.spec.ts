@@ -189,4 +189,80 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             expect(spyFunc).toHaveBeenCalled();
         });
     });
+
+    describe('[method]: #list', () => {
+        it('deve retornar usuários paginados e sanitizados (sem passwordHash)', async () => {
+            await usersRepository.create(makeCreateUser({ firstName: 'Alice', email: 'alice@example.com' }));
+            await usersRepository.create(makeCreateUser({ firstName: 'Bob', email: 'bob@example.com' }));
+
+            const result = await usersService.list(1, 10, { search: 'alice' });
+
+            expect(result.users).toHaveLength(1);
+            expect(result.users[0].email).toBe('alice@example.com');
+            expect(result.users[0]).not.toHaveProperty('passwordHash');
+            expect(result.meta).toEqual({ page: 1, limit: 10, total: 1, totalPages: 1 });
+        });
+    });
+
+    describe('[method]: #updateOwnProfile', () => {
+        it('deve atualizar firstName e lastName do usuário autenticado', async () => {
+            const user = await usersRepository.create(makeCreateUser({ firstName: 'Old', lastName: 'Name' }));
+
+            const updated = await usersService.updateOwnProfile(user.id, { firstName: 'New' });
+
+            expect(updated.firstName).toBe('New');
+            expect(updated.lastName).toBe('Name');
+            expect(updated).not.toHaveProperty('passwordHash');
+        });
+    });
+
+    describe('[method]: #updateUser', () => {
+        it('deve desconfirmar e-mail e gerar novo token quando o e-mail é alterado', async () => {
+            const user = await usersRepository.create(makeCreateUser({ email: 'old@example.com', isEmailConfirmed: true }));
+            const spyToken = vi.spyOn(tokenProvider, 'generateEmailConfirmationToken');
+
+            const updated = await usersService.updateUser(user.id, { email: 'new@example.com' });
+
+            expect(updated.email).toBe('new@example.com');
+            expect(updated.isEmailConfirmed).toBe(false);
+            expect(spyToken).toHaveBeenCalledWith(user.id, false);
+        });
+
+        it('🔒 anti-escalação: deve bloquear não-super-admin de atualizar um Super Admin', async () => {
+            const actor = await usersRepository.create(makeCreateUser({ isSuperUser: false }));
+            const superAdmin = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+
+            await expect(usersService.updateUser(superAdmin.id, { firstName: 'Hack' }, actor.id)).rejects.toMatchObject({
+                statusCode: 403,
+            });
+        });
+    });
+
+    describe('[method]: #deleteUser', () => {
+        it('deve impedir que o usuário exclua a própria conta pela rota administrativa', async () => {
+            const user = await usersRepository.create(makeCreateUser());
+
+            await expect(usersService.deleteUser(user.id, user.id)).rejects.toMatchObject({
+                statusCode: 400,
+            });
+        });
+
+        it('🔒 anti-escalação: deve impedir não-super-admin de excluir um Super Admin', async () => {
+            const actor = await usersRepository.create(makeCreateUser({ isSuperUser: false }));
+            const superAdmin = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+
+            await expect(usersService.deleteUser(superAdmin.id, actor.id)).rejects.toMatchObject({
+                statusCode: 403,
+            });
+        });
+
+        it('deve excluir usuário comum com sucesso', async () => {
+            const actor = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+            const target = await usersRepository.create(makeCreateUser({ isSuperUser: false }));
+
+            await usersService.deleteUser(target.id, actor.id);
+
+            expect(await usersRepository.findById(target.id)).toBeNull();
+        });
+    });
 });

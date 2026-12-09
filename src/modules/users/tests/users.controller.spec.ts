@@ -46,7 +46,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Controller', () => {
 
             await usersController.registerUser(mockReq as Request, mockRes as Response);
 
-            expect(mockUsersService.registerUser).toHaveBeenCalledWith(mockReq.body);
+            expect(mockUsersService.registerUser).toHaveBeenCalledWith(mockReq.body, 'user-123');
             expect(mockRes.status).toHaveBeenCalledWith(201);
             expect(mockRes.json).toHaveBeenCalledWith(fakeUser);
         });

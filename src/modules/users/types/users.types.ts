@@ -19,6 +19,40 @@ export type CreateUserDTO = typeof users.$inferInsert & {
     departments?: string[];
 };
 
+export interface UpdateOwnProfileDTO {
+    firstName?: string;
+    lastName?: string;
+}
+
+export interface UpdateUserDTO {
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    isEmailConfirmed?: boolean;
+}
+
+export interface UsersFilters {
+    search?: string;
+    isEmailConfirmed?: boolean;
+    startDate?: Date;
+    endDate?: Date;
+}
+
+export interface UsersFindManyResponse {
+    users: User[];
+    total: number;
+}
+
+export interface PaginatedUsersResponse {
+    users: SafeUser[];
+    meta: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+    };
+}
+
 // ==========================================
 // SANITIZAÇÃO (SAFE USER)
 // ==========================================
