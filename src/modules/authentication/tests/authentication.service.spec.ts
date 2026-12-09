@@ -1,5 +1,5 @@
 import { AppError } from '@/common/exceptions/AppError';
-import { IAuthRateLimiter } from '@/common/http/middlewares/rate-limiter.middleware';
+import { IAuthRateLimiter } from '../authentication.limiters';
 import { IGeolocationProvider } from '@/common/infra/providers/geo-location.provider';
 import { IHashProvider } from '@/common/infra/providers/hash.provider';
 import { ITokenProvider } from '@/common/infra/providers/token.provider';

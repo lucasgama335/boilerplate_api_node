@@ -11,13 +11,13 @@ import { NextFunction, Request, RequestHandler, Response } from 'express';
  * sendo bloqueado normalmente, porque é um AppError intencional.
  */
 
-// Throttle por limiter, pro mesmo motivo do redis-client.ts: numa queda prolongada
-// do Redis, cada requisição dispararia esse handler — sem throttle isso vira
-// centenas de eventos de Sentry em minutos.
-const lastReportedAtByLimiter = new Map<string, number>();
 const REPORT_INTERVAL_MS = 60_000;
 
 export function withFailOpen(primary: RequestHandler, fallback: RequestHandler, limiterName: string): RequestHandler {
+    // Throttle por instância de limiter: numa queda prolongada do Redis, evita
+    // disparar centenas de eventos repetidos no Sentry em poucos minutos.
+    let lastReportedAt = 0;
+
     return (req: Request, res: Response, next: NextFunction) => {
         primary(req, res, (err?: unknown) => {
             if (!err) {
@@ -34,9 +34,8 @@ export function withFailOpen(primary: RequestHandler, fallback: RequestHandler, 
             logger.warn({ err: error, limiter: limiterName }, `[RateLimiter:${limiterName}] Store indisponível, aplicando fail-open`);
 
             const now = Date.now();
-            const lastReportedAt = lastReportedAtByLimiter.get(limiterName) ?? 0;
             if (now - lastReportedAt > REPORT_INTERVAL_MS) {
-                lastReportedAtByLimiter.set(limiterName, now);
+                lastReportedAt = now;
                 Sentry.captureException(error, { tags: { component: 'rate-limiter', limiter: limiterName } });
             }
 

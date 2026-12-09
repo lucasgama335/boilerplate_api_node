@@ -9,6 +9,7 @@ import { UserSessionsRevocationProvider } from '../modules/authentication/provid
 import { UserPermissionsProvider } from '../modules/user-access/providers/user-access.provider';
 import { ensureAuthorizedMiddleware } from './http/middlewares/ensure-authorized-middleware';
 import { ensureEmailConfirmedMiddleware } from './http/middlewares/ensure-email-confirmed-middleware';
+import { createRateLimiterFactory } from './http/middlewares/rate-limiter.middleware';
 
 export const hashProvider = new Argon2Provider();
 export const tokenProvider = new JsonWebTokenProvider();
@@ -17,6 +18,7 @@ export const userAgentProvider = new UaParserJsProvider();
 export const userSessionRevocationProvider = new UserSessionsRevocationProvider(userRepository, redisClient);
 export const userPermissionsProvider = new UserPermissionsProvider(userPermissionsRepository, userDepartmentsRepository, redisClient);
 
+export const createRateLimiter = createRateLimiterFactory(redisClient);
 export const authMiddleware = ensureAuthenticatedMiddleware(tokenProvider, userSessionRevocationProvider);
 export const emailConfirmationMiddleware = ensureEmailConfirmedMiddleware(userRepository);
 export const authorize = (requiredPermissions: string[]) => ensureAuthorizedMiddleware(userPermissionsProvider, requiredPermissions);

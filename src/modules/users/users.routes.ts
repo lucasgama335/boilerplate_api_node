@@ -1,10 +1,4 @@
 import { authMiddleware, authorize, emailConfirmationMiddleware } from '@/common/composition-root';
-import {
-    confirmEmailRequestIpLimiter,
-    registerRequestIpLimiter,
-    resendConfirmationEmailRequestIpLimiter,
-    resendConfirmationRequestEmailLimiter,
-} from '@/common/http/middlewares/rate-limiter.middleware';
 import { validateDataMiddleware } from '@/common/http/middlewares/validate-data-middleware';
 import { validateParamsMiddleware } from '@/common/http/middlewares/validate-params-middleware';
 import { idParamSchema } from '@/common/schemas/common.schemas';
@@ -12,17 +6,18 @@ import { env } from '@/env';
 import { Router } from 'express';
 import { confirmEmailSchema, registerUserSchema, resendConfirmationEmailSchema } from './schemas/users.schemas';
 import { usersController } from './users.composition';
+import { usersLimiters } from './users.limiters';
 
 export const usersRoutes = Router();
 
 usersRoutes.get('/me', authMiddleware, emailConfirmationMiddleware, usersController.showProfile);
 usersRoutes.get('/:id', authMiddleware, authorize(['users:show']), validateParamsMiddleware(idParamSchema), usersController.show);
-usersRoutes.post('/register', authMiddleware, authorize(['users:create']), registerRequestIpLimiter, validateDataMiddleware(registerUserSchema), usersController.registerUser);
-usersRoutes.post('/confirm-email', confirmEmailRequestIpLimiter, validateDataMiddleware(confirmEmailSchema), usersController.confirmEmail);
+usersRoutes.post('/register', authMiddleware, authorize(['users:create']), usersLimiters.registerIp.middleware, validateDataMiddleware(registerUserSchema), usersController.registerUser);
+usersRoutes.post('/confirm-email', usersLimiters.confirmEmailIp.middleware, validateDataMiddleware(confirmEmailSchema), usersController.confirmEmail);
 usersRoutes.post(
     '/resend-confirmation-email',
-    resendConfirmationEmailRequestIpLimiter,
-    resendConfirmationRequestEmailLimiter,
+    usersLimiters.resendConfirmationEmailIp.middleware,
+    usersLimiters.resendConfirmationEmailAccount.middleware,
     validateDataMiddleware(resendConfirmationEmailSchema),
     usersController.resendConfirmationEmail,
 );

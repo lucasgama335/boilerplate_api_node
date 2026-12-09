@@ -1,6 +1,6 @@
 import { geolocationProvider, hashProvider, tokenProvider, userAgentProvider, userSessionRevocationProvider } from '@/common/composition-root';
 
-import { authRateLimiter } from '@/common/http/middlewares/rate-limiter.middleware';
+import { authRateLimiter } from './authentication.limiters';
 import { loginAttemptRepository, refreshTokenRepository, userRepository } from '@/database/repositories';
 import { AuthenticationController } from './authentication.controller';
 import { AuthenticationService } from './authentication.service';
