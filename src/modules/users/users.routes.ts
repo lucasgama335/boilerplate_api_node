@@ -20,6 +20,7 @@ export const usersRoutes = Router();
 
 usersRoutes.get('/', authMiddleware, authorize(['users:show']), validateQueryMiddleware(usersListQuerySchema), usersController.list);
 usersRoutes.get('/me', authMiddleware, emailConfirmationMiddleware, usersController.showProfile);
+usersRoutes.get('/me/permission', authMiddleware, emailConfirmationMiddleware, usersController.showPermissions);
 usersRoutes.patch('/me', authMiddleware, emailConfirmationMiddleware, validateDataMiddleware(updateOwnProfileSchema), usersController.updateOwnProfile);
 usersRoutes.get('/:id', authMiddleware, authorize(['users:show']), validateParamsMiddleware(idParamSchema), usersController.show);
 usersRoutes.patch('/:id', authMiddleware, authorize(['users:update']), validateParamsMiddleware(idParamSchema), validateDataMiddleware(updateUserSchema), usersController.update);

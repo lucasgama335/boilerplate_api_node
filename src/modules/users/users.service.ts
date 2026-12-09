@@ -37,6 +37,20 @@ export class UserService {
         };
     }
 
+    async getOwnPermissions(userId: string): Promise<{ isSuperUser: boolean; permissions: string[] }> {
+        if (!this.userPermissionsProvider) {
+            throw new AppError('Provedor de permissões não configurado.', 500);
+        }
+
+        const permissions = await this.userPermissionsProvider.getPermissions(userId);
+        const isSuperUser = permissions.includes('*');
+
+        return {
+            isSuperUser,
+            permissions: isSuperUser ? ['*'] : [...permissions].sort(),
+        };
+    }
+
     async getProfile(userId: string): Promise<SafeUser> {
         const user = await this.userRepository.findById(userId);
         if (!user) {

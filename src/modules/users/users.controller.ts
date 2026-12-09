@@ -29,6 +29,14 @@ export class UsersController {
         return res.status(200).json(user);
     };
 
+    showPermissions = async (req: Request, res: Response): Promise<Response> => {
+        const result = await this.userService.getOwnPermissions(req.user.id);
+
+        // Permissões mudam com frequência e são sensíveis: nunca cachear em navegador/proxy
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json(result);
+    };
+
     updateOwnProfile = async (req: Request, res: Response): Promise<Response> => {
         const userId = req.user.id;
         const user = await this.userService.updateOwnProfile(userId, req.body);
