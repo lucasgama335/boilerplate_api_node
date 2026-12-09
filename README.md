@@ -97,6 +97,16 @@ npm run test
 npm run test:watch
 ```
 
+## 🧩 Gerador de Módulos
+
+Para acelerar a criação de novos módulos seguindo a estrutura padrão do projeto (rotas, controller, service, repositório Drizzle/in-memory, schemas Zod, limiters e testes), utilize o gerador CLI:
+
+```bash
+npm run gen:module -- nome-do-modulo
+```
+
+Exemplo: `npm run gen:module -- medical-records` cria automaticamente toda a árvore em `src/modules/medical-records/`. Ao final, basta registrar a rota gerada em `src/routes.ts`.
+
 ## 🚦 Como Executar o Projeto
 
 ```
