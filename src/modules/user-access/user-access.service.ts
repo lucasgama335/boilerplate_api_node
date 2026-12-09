@@ -1,7 +1,7 @@
 import { AppError } from '@/common/exceptions/AppError';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { IUsersRepository } from '../users/repositories/users.repository';
-import { SafeUserWithPermissions, toSafeUser } from '../users/types/users.types';
+import { SafeUserWith, toSafeUser } from '../users/types/users.types';
 import { IUserDeniedPermissionsRepository } from './repositories/user-denied-permissions.repository';
 import { IUserPermissionsRepository } from './repositories/user-permissions.repository';
 
@@ -13,7 +13,7 @@ export class UserAccessService {
         private readonly userPermissionsProvider: IUserPermissionsProvider,
     ) {}
 
-    async setUserPermissions(id: string, permissions: string[], grantedById?: string): Promise<SafeUserWithPermissions> {
+    async setUserPermissions(id: string, permissions: string[], grantedById?: string): Promise<SafeUserWith<'permissions'>> {
         const user = await this.usersRepository.findById(id);
         if (!user) {
             throw new AppError('Usuário não encontrado na base de dados', 404);
@@ -34,7 +34,7 @@ export class UserAccessService {
         return toSafeUser(userWithPermissions);
     }
 
-    async setUserDeniedPermissions(id: string, permissions: string[], grantedById?: string): Promise<SafeUserWithPermissions> {
+    async setUserDeniedPermissions(id: string, permissions: string[], grantedById?: string): Promise<SafeUserWith<'permissions'>> {
         const user = await this.usersRepository.findById(id);
         if (!user) {
             throw new AppError('Usuário não encontrado na base de dados', 404);

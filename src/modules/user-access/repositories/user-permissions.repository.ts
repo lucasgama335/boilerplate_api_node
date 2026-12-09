@@ -1,7 +1,7 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { departmentPermissions, permissions, userDeniedPermissions, userDepartments, userPermissions, users } from '@/database/schema';
 import { Permission } from '@/modules/permissions/types/permissions.types';
-import { UserWithPermissions } from '@/modules/users/types/users.types';
+import { UserWith } from '@/modules/users/types/users.types';
 import { and, eq, getTableColumns, inArray } from 'drizzle-orm';
 import { union } from 'drizzle-orm/pg-core';
 
@@ -10,7 +10,7 @@ export interface IUserPermissionsRepository {
     getPermissionsByUserId(userId: string, tx?: TransactionClient): Promise<Permission[]>;
     getPermissionsCode(userId: string): Promise<string[]>;
     getUserIdsByPermissionId(permissionId: string): Promise<string[]>;
-    setPermissions(userId: string, permissions: string[], grantedById?: string): Promise<UserWithPermissions>;
+    setPermissions(userId: string, permissions: string[], grantedById?: string): Promise<UserWith<'permissions'>>;
     removePermission(userId: string, permissionId: string): Promise<void>;
     removeAllPermissions(userId: string): Promise<void>;
 }
@@ -119,7 +119,7 @@ export class DrizzleUserPermissionsRepository implements IUserPermissionsReposit
         return results.map((row) => row.userId);
     }
 
-    async setPermissions(userId: string, permissionsIds: string[], grantedById?: string): Promise<UserWithPermissions> {
+    async setPermissions(userId: string, permissionsIds: string[], grantedById?: string): Promise<UserWith<'permissions'>> {
         return await this.db.transaction(async (tx) => {
             // 1. Remove as permissões anteriores do usuário
             await tx.delete(userPermissions).where(eq(userPermissions.userId, userId));

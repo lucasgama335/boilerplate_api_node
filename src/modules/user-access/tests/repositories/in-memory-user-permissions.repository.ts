@@ -1,6 +1,6 @@
 import { TransactionClient } from '@/database';
 import { Permission } from '@/modules/permissions/types/permissions.types';
-import { User, UserWithPermissions } from '@/modules/users/types/users.types';
+import { User, UserWith } from '@/modules/users/types/users.types';
 import { IUserPermissionsRepository } from '../../repositories/user-permissions.repository';
 
 export class InMemoryUserPermissionsRepository implements IUserPermissionsRepository {
@@ -102,7 +102,7 @@ export class InMemoryUserPermissionsRepository implements IUserPermissionsReposi
         return Array.from(userIds);
     }
 
-    async setPermissions(userId: string, permissionsIds: string[], _grantedById?: string): Promise<UserWithPermissions> {
+    async setPermissions(userId: string, permissionsIds: string[], _grantedById?: string): Promise<UserWith<'permissions'>> {
         // 1. Atualiza/Substitui as permissões do usuário
         this.userPermissionsMap.set(userId, permissionsIds);
 
