@@ -1,7 +1,6 @@
 import { AppError } from '@/common/exceptions/AppError';
 import { logger } from '@/common/utils/logger';
-import { setRefreshTokenCookie } from '@/common/utils/set-refresh-token-cookie';
-import { env } from '@/env';
+import { clearRefreshTokenCookie, setRefreshTokenCookie } from '@/common/utils/set-refresh-token-cookie';
 import { Request, Response } from 'express';
 import { AuthenticationService } from './authentication.service';
 
@@ -53,12 +52,7 @@ export class AuthenticationController {
             }
         }
 
-        res.clearCookie('refreshToken', {
-            httpOnly: true,
-            secure: env.NODE_ENV === 'production',
-            sameSite: 'strict',
-            path: env.AUTH_ROUTE_PREFIX,
-        });
+        clearRefreshTokenCookie(res);
         return res.status(204).send();
     };
 
@@ -100,12 +94,7 @@ export class AuthenticationController {
 
         // Se 'accessToken' é nulo, significa que foi um LOGOUT GLOBAL.
         if (!accessToken) {
-            res.clearCookie('refreshToken', {
-                httpOnly: true,
-                secure: env.NODE_ENV === 'production',
-                sameSite: 'strict',
-                path: env.AUTH_ROUTE_PREFIX,
-            });
+            clearRefreshTokenCookie(res);
             return res.json({ message: 'Você foi desconectado de todos os dispositivos.' });
         }
 

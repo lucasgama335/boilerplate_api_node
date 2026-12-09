@@ -1,12 +1,22 @@
 import { env } from '@/env';
-import { Response } from 'express';
+import { CookieOptions, Response } from 'express';
+
+export function getRefreshTokenCookieOptions(): CookieOptions {
+    return {
+        httpOnly: true, // Impede acesso via JavaScript (XSS)
+        secure: env.NODE_ENV === 'production' || env.COOKIE_SAME_SITE === 'none', // Navegadores exigem secure: true quando sameSite === 'none'
+        sameSite: env.COOKIE_SAME_SITE, // Proteção contra CSRF configurável via .env
+        path: env.AUTH_ROUTE_PREFIX, // Escopo reduzido: o cookie só é enviado para a rota que precisa dele
+    };
+}
 
 export function setRefreshTokenCookie(res: Response, token: string, expiresAt: Date) {
     res.cookie('refreshToken', token, {
-        httpOnly: true, // Impede acesso via JavaScript (XSS)
-        secure: env.NODE_ENV === 'production', // Só trafega em HTTPS na produção
-        sameSite: 'strict', // Proteção contra CSRF (mude para 'lax' se frontend e API estiverem em domínios diferentes e houver redirecionamento de navegação)
+        ...getRefreshTokenCookieOptions(),
         expires: expiresAt,
-        path: env.AUTH_ROUTE_PREFIX, // Escopo reduzido: o cookie só é enviado para a rota que precisa dele
     });
+}
+
+export function clearRefreshTokenCookie(res: Response) {
+    res.clearCookie('refreshToken', getRefreshTokenCookieOptions());
 }

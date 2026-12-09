@@ -13,6 +13,7 @@ const envSchema = z.object({
     AUTH_ROUTE_PREFIX: z.string({
         error: 'O prefixo das rotas de autenticação não foi definido.',
     }),
+    COOKIE_SAME_SITE: z.enum(['strict', 'lax', 'none']).default('strict'),
     DUMMY_HASH: z.string().default('$argon2id$v=19$m=65536,p=4,t=3$ov2rVR+AcpuDLmUn6skwHg$trsz7jJNUnKjVWSAz862t7wFWgcT1Z19LgXgITvZH7c'),
     GRACE_PERIOD_SECONDS: z.coerce.number().default(20),
 
