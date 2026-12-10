@@ -33,8 +33,6 @@ export class AuthenticationController {
 
         const { accessToken, refreshToken, expiresAt, isPersistent } = await this.authenticationService.refresh(userSessionRefreshToken, ipAddress, userAgentString);
 
-        // Dentro do grace period a rotação é suprimida (newRawRefreshToken vem null) —
-        // não mexemos no cookie existente, o cliente mantém o refresh token que já tinha.
         if (refreshToken && expiresAt) {
             setRefreshTokenCookie(res, refreshToken, isPersistent !== false ? expiresAt : undefined);
         }

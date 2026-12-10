@@ -6,6 +6,7 @@ import { UaParserJsProvider } from '@/common/infra/providers/user-agent.provider
 import { redisClient } from '@/common/infra/redis-client.provider';
 import { refreshTokenRepository, userDepartmentsRepository, userPermissionsRepository, userRepository } from '@/database/repositories';
 import { UserSessionsRevocationProvider } from '../modules/authentication/providers/authentication.provider';
+import { RefreshGraceCacheProvider } from '../modules/authentication/providers/refresh-grace-cache.provider';
 import { UserPermissionsProvider } from '../modules/user-access/providers/user-access.provider';
 import { ensureAuthorizedMiddleware } from './http/middlewares/ensure-authorized-middleware';
 import { ensureEmailConfirmedMiddleware } from './http/middlewares/ensure-email-confirmed-middleware';
@@ -22,3 +23,5 @@ export const createRateLimiter = createRateLimiterFactory(redisClient);
 export const authMiddleware = ensureAuthenticatedMiddleware(tokenProvider, userSessionRevocationProvider);
 export const emailConfirmationMiddleware = ensureEmailConfirmedMiddleware(userRepository);
 export const authorize = (requiredPermissions: string[]) => ensureAuthorizedMiddleware(userPermissionsProvider, requiredPermissions);
+
+export const refreshGraceCacheProvider = new RefreshGraceCacheProvider(redisClient);

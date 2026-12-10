@@ -7,6 +7,7 @@ export class InMemoryRefreshTokensRepository implements IRefreshTokensRepository
     // Estrutura auxiliar pública para popular os dados nos testes
     // ---------------------------------------------------------
     public items: RefreshToken[] = [];
+    private txQueue: Promise<unknown> = Promise.resolve();
 
     // ---------------------------------------------------------
     // Implementação da Interface
@@ -108,10 +109,14 @@ export class InMemoryRefreshTokensRepository implements IRefreshTokensRepository
         return beforeCount - this.items.length;
     }
 
+    async findByTokenHashForUpdate(hashedToken: string, _db: TransactionClient): Promise<RefreshToken | null> {
+        return this.findByTokenHash(hashedToken);
+    }
+
     async transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T> {
-        // Em memória, apenas executamos o callback imediatamente.
-        // Passamos um objeto vazio (cast para TransactionClient) apenas para satisfazer o TypeScript.
-        // Isso permite que o Service use transactions nativamente sem quebrar os testes.
-        return await fn({} as TransactionClient);
+        // Serializa transações em memória para espelhar o lock FOR UPDATE do PostgreSQL nos testes de concorrência
+        const run = this.txQueue.then(() => fn({} as TransactionClient));
+        this.txQueue = run.catch(() => undefined);
+        return run;
     }
 }

@@ -1,5 +1,4 @@
 import { AppError } from '@/common/exceptions/AppError';
-import { IAuthRateLimiter } from './authentication.limiters';
 import { IGeolocationProvider } from '@/common/infra/providers/geo-location.provider';
 import { IHashProvider } from '@/common/infra/providers/hash.provider';
 import { ITokenProvider } from '@/common/infra/providers/token.provider';
@@ -12,10 +11,12 @@ import { IUserSessionsRevocationProvider } from '@/modules/authentication/provid
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
 import crypto from 'node:crypto';
 import { SafeUser, toSafeUser } from '../users/types/users.types';
+import { IAuthRateLimiter } from './authentication.limiters';
+import { IRefreshGraceCacheProvider } from './providers/refresh-grace-cache.provider';
 import { ILoginAttemptsRepository } from './repositories/login-attempts.repository';
 import { IRefreshTokensRepository } from './repositories/refresh-tokens.repository';
 import { AuthenticateUserDTO } from './schemas/authentication.schemas';
-import { PaginatedLoginAttemptsResponse, SafeSession } from './types/authentication.types';
+import { PaginatedLoginAttemptsResponse, RefreshToken, SafeSession } from './types/authentication.types';
 
 export class AuthenticationService {
     constructor(
@@ -28,6 +29,7 @@ export class AuthenticationService {
         private readonly userAgentProvider: IUserAgentProvider,
         private readonly userSessionRevocationProvider: IUserSessionsRevocationProvider,
         private readonly authRateLimiter: IAuthRateLimiter,
+        private readonly refreshGraceCacheProvider: IRefreshGraceCacheProvider,
     ) {}
 
     private calculateRefreshTokenExpiration(isPersistent: boolean): Date {
@@ -99,61 +101,42 @@ export class AuthenticationService {
     ): Promise<{ accessToken: string; refreshToken: string | null; expiresAt: Date | null; isPersistent: boolean }> {
         if (!rawToken) throw new AppError('Refresh token não encontrado.', 401);
 
-        const refreshTokenCurrentlyInUse = await this.refreshTokenRepository.findByTokenHash(hashToken(rawToken));
+        const hashedRawToken = hashToken(rawToken);
 
-        if (!refreshTokenCurrentlyInUse) {
-            throw new AppError('Refresh token não encontrado.', 401);
-        }
+        type TransactionOutcome =
+            | { status: 'not_found' }
+            | { status: 'expired' }
+            | { status: 'already_revoked'; token: RefreshToken }
+            | { status: 'rotated'; accessToken: string; refreshToken: string; expiresAt: Date; isPersistent: boolean };
 
-        const nowDate = new Date();
-        if (nowDate > new Date(refreshTokenCurrentlyInUse.expiresAt)) {
-            throw new AppError('Refresh token expirado.', 401);
-        }
+        // 1. Tudo que lê e rotaciona o token fica sob lock exclusivo (FOR UPDATE) na mesma transação.
+        //    Se duas requisições chegarem juntas com o mesmo token, a 2ª aguarda o COMMIT da 1ª
+        //    e já enxerga revokedAt preenchido + cache do grace period gravado no Redis.
+        const outcome = await this.refreshTokenRepository.transaction<TransactionOutcome>(async (tx) => {
+            const refreshTokenCurrentlyInUse = await this.refreshTokenRepository.findByTokenHashForUpdate(hashedRawToken, tx);
 
-        // Valida se já foi revogado (Tratamento com Grace Period apenas para rotação concorrente)
-        if (refreshTokenCurrentlyInUse.revokedAt) {
-            // Se a sessão foi explicitamente encerrada (logout / encerrar sessão remota), nunca concede grace period
-            if (await this.userSessionRevocationProvider.isSessionRevoked(refreshTokenCurrentlyInUse.id)) {
-                throw new AppError('Sessão revogada. Faça login novamente.', 401);
+            if (!refreshTokenCurrentlyInUse) {
+                return { status: 'not_found' };
             }
 
-            const diffInSeconds = (nowDate.getTime() - new Date(refreshTokenCurrentlyInUse.revokedAt).getTime()) / 1000;
-            // Se passou da janela de graça, é tentativa de roubo/reuso malicioso!
-            if (diffInSeconds > env.GRACE_PERIOD_SECONDS) {
-                await this.refreshTokenRepository.revokeAllTokensByUser(refreshTokenCurrentlyInUse.userId);
-                await this.userSessionRevocationProvider.revokeAllTokens(refreshTokenCurrentlyInUse.userId);
-                throw new AppError('Sessão comprometida. Faça login novamente.', 401);
+            const nowDate = new Date();
+            if (nowDate > new Date(refreshTokenCurrentlyInUse.expiresAt)) {
+                return { status: 'expired' };
             }
 
-            // Dentro da janela de graça: tolera a corrida legítima (retry de rede,
-            // abas concorrentes usando o mesmo token quase ao mesmo tempo), mas NÃO
-            // rotaciona de novo — só emite um novo access token. Se rotacionássemos
-            // aqui, qualquer replay do token já revogado (inclusive por um atacante
-            // que o tenha roubado antes da rotação original) geraria uma sessão nova
-            // e persistente a cada tentativa dentro da janela, o que anula o
-            // propósito da reuse detection durante esses segundos.
-            logger.warn(
-                { userId: refreshTokenCurrentlyInUse.userId, refreshTokenId: refreshTokenCurrentlyInUse.id, diffInSeconds },
-                'Refresh token reutilizado dentro do grace period — rotação suprimida',
-            );
+            if (refreshTokenCurrentlyInUse.revokedAt) {
+                return { status: 'already_revoked', token: refreshTokenCurrentlyInUse };
+            }
 
-            const accessToken = this.tokenProvider.generate(refreshTokenCurrentlyInUse.userId, refreshTokenCurrentlyInUse.id);
-            return { accessToken, refreshToken: null, expiresAt: null, isPersistent: refreshTokenCurrentlyInUse.isPersistent };
-        }
-
-        // ROTAÇÃO DE TOKEN COM TRANSAÇÃO ATÔMICA
-        const { accessToken, refreshToken, expiresAt, isPersistent } = await this.refreshTokenRepository.transaction(async (tx) => {
             const locationInfo = this.geolocationProvider.lookup(ipAddress);
             const deviceInfo = this.userAgentProvider.parse(userAgentString);
             const { id: refreshTokenCurrentlyInUseId, userId, isPersistent } = refreshTokenCurrentlyInUse;
 
-            // Inutiliza o refreshToken atual de forma atômica (evita race condition em requisições concorrentes)
             const revoked = await this.refreshTokenRepository.revokeToken(refreshTokenCurrentlyInUseId, tx);
             if (!revoked) {
                 throw new AppError('Refresh token inválido ou já utilizado.', 401);
             }
 
-            // Gera os novos tokens (refreshToken + accessToken vinculado à nova sessão) herdando isPersistent
             const rawRefresh = crypto.randomBytes(64).toString('hex');
             const hashedRefresh = hashToken(rawRefresh);
             const exp = this.calculateRefreshTokenExpiration(isPersistent);
@@ -173,7 +156,22 @@ export class AuthenticationService {
             );
             const accessToken = this.tokenProvider.generate(userId, newSessionId);
 
+            // Grava no Redis ANTES do COMMIT (com o lock FOR UPDATE ainda ativo),
+            // eliminando a micro-janela entre o COMMIT e o redis.set.
+            await this.refreshGraceCacheProvider.set(
+                hashedRawToken,
+                {
+                    sessionId: newSessionId,
+                    accessToken,
+                    refreshToken: rawRefresh,
+                    expiresAt: exp.toISOString(),
+                    isPersistent,
+                },
+                env.GRACE_PERIOD_SECONDS,
+            );
+
             return {
+                status: 'rotated',
                 accessToken,
                 refreshToken: rawRefresh,
                 expiresAt: exp,
@@ -181,7 +179,77 @@ export class AuthenticationService {
             };
         });
 
-        return { accessToken, refreshToken, expiresAt, isPersistent };
+        if (outcome.status === 'not_found') {
+            throw new AppError('Refresh token não encontrado.', 401);
+        }
+
+        if (outcome.status === 'expired') {
+            throw new AppError('Refresh token expirado.', 401);
+        }
+
+        if (outcome.status === 'rotated') {
+            return {
+                accessToken: outcome.accessToken,
+                refreshToken: outcome.refreshToken,
+                expiresAt: outcome.expiresAt,
+                isPersistent: outcome.isPersistent,
+            };
+        }
+
+        // 2. Token já estava revogado: trata revogação explícita, Reuse Detection e Grace Period FORA da tx
+        const { token: revokedToken } = outcome;
+
+        if (await this.userSessionRevocationProvider.isSessionRevoked(revokedToken.id)) {
+            throw new AppError('Sessão revogada. Faça login novamente.', 401);
+        }
+
+        const nowDate = new Date();
+        const diffInSeconds = (nowDate.getTime() - new Date(revokedToken.revokedAt!).getTime()) / 1000;
+
+        if (diffInSeconds > env.GRACE_PERIOD_SECONDS) {
+            await this.refreshTokenRepository.revokeAllTokensByUser(revokedToken.userId);
+            await this.userSessionRevocationProvider.revokeAllTokens(revokedToken.userId);
+            throw new AppError('Sessão comprometida. Faça login novamente.', 401);
+        }
+
+        // 3. Dentro do Grace Period: devolve o MESMO token rotacionado (sem criar um 3º token)
+        const cachedRotation = await this.refreshGraceCacheProvider.get(hashedRawToken);
+        if (cachedRotation) {
+            // Segurança: garante que a sessão substituta (RT2) ainda está ativa
+            // (ex: não foi encerrada por logout, troca de senha ou logout-all nos últimos segundos)
+            const replacementSession = await this.refreshTokenRepository.findById(cachedRotation.sessionId);
+            const isReplacementActive =
+                replacementSession !== null &&
+                replacementSession.revokedAt === null &&
+                nowDate <= new Date(replacementSession.expiresAt) &&
+                !(await this.userSessionRevocationProvider.isSessionRevoked(cachedRotation.sessionId));
+
+            if (!isReplacementActive) {
+                await this.refreshGraceCacheProvider.del(hashedRawToken);
+                throw new AppError('Sessão revogada. Faça login novamente.', 401);
+            }
+
+            logger.warn(
+                { userId: revokedToken.userId, refreshTokenId: revokedToken.id, diffInSeconds },
+                'Refresh token reutilizado dentro do grace period — devolvendo rotação em cache',
+            );
+
+            return {
+                accessToken: cachedRotation.accessToken,
+                refreshToken: cachedRotation.refreshToken,
+                expiresAt: new Date(cachedRotation.expiresAt),
+                isPersistent: cachedRotation.isPersistent,
+            };
+        }
+
+        // Fallback fail-open caso o Redis tenha caído/reiniciado durante a janela de 20s
+        logger.warn(
+            { userId: revokedToken.userId, refreshTokenId: revokedToken.id, diffInSeconds },
+            'Refresh token reutilizado dentro do grace period sem cache disponível — rotação suprimida',
+        );
+
+        const accessToken = this.tokenProvider.generate(revokedToken.userId, revokedToken.id);
+        return { accessToken, refreshToken: null, expiresAt: null, isPersistent: revokedToken.isPersistent };
     }
 
     async createResetPassword(email: string): Promise<void> {
@@ -235,7 +303,7 @@ export class AuthenticationService {
 
         const matchOldPassword = await this.hashProvider.compare(oldPassword, user.passwordHash);
         if (!matchOldPassword) {
-            throw new AppError('A senha atual está errada.', 401);
+            throw new AppError('A senha atual está errada.', 400);
         }
 
         // Atualiza a senha do usuário e revoga os tokens de acesso
@@ -280,10 +348,18 @@ export class AuthenticationService {
                 throw new AppError('Refresh token inválido ou já utilizado.', 401);
             }
 
+            // Se houve rotação recente, revoga também a sessão substituta (RT2) e limpa o cache
+            const cachedRotation = await this.refreshGraceCacheProvider.get(hashedToken);
+            if (cachedRotation) {
+                await this.refreshTokenRepository.revokeToken(cachedRotation.sessionId, undefined, true);
+                await this.userSessionRevocationProvider.revokeSession(cachedRotation.sessionId);
+                await this.refreshGraceCacheProvider.del(hashedToken);
+            }
+
             return;
         }
 
-        await this.refreshTokenRepository.revokeToken(tokenRecord.id);
+        await this.refreshTokenRepository.revokeToken(tokenRecord.id, undefined, true);
         await this.userSessionRevocationProvider.revokeSession(tokenRecord.id);
     }
 

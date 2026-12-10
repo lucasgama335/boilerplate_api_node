@@ -24,6 +24,7 @@ export interface IRefreshTokensRepository {
     revokeAllTokensByUser(userId: string, exceptHashedToken?: string, db?: TransactionClient): Promise<void>;
     deleteExpiredOrOldRevoked(revokedBeforeDate: Date): Promise<number>;
     transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
+    findByTokenHashForUpdate(hashedToken: string, db: TransactionClient): Promise<RefreshToken | null>;
 }
 
 export class DrizzleRefreshsTokenRepository implements IRefreshTokensRepository {
@@ -132,5 +133,11 @@ export class DrizzleRefreshsTokenRepository implements IRefreshTokensRepository 
 
     async transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T> {
         return await this.db.transaction(fn);
+    }
+
+    async findByTokenHashForUpdate(hashedToken: string, db: TransactionClient): Promise<RefreshToken | null> {
+        const [tokenRecord] = await db.select().from(refreshTokens).where(eq(refreshTokens.hashedToken, hashedToken)).for('update');
+
+        return tokenRecord || null;
     }
 }

@@ -1,8 +1,8 @@
-import { geolocationProvider, hashProvider, tokenProvider, userAgentProvider, userSessionRevocationProvider } from '@/common/composition-root';
+import { geolocationProvider, hashProvider, refreshGraceCacheProvider, tokenProvider, userAgentProvider, userSessionRevocationProvider } from '@/common/composition-root';
 
-import { authRateLimiter } from './authentication.limiters';
 import { loginAttemptRepository, refreshTokenRepository, userRepository } from '@/database/repositories';
 import { AuthenticationController } from './authentication.controller';
+import { authRateLimiter } from './authentication.limiters';
 import { AuthenticationService } from './authentication.service';
 
 const authenticateService = new AuthenticationService(
@@ -15,6 +15,7 @@ const authenticateService = new AuthenticationService(
     userAgentProvider,
     userSessionRevocationProvider,
     authRateLimiter,
+    refreshGraceCacheProvider,
 );
 
 export const authenticationController = new AuthenticationController(authenticateService);

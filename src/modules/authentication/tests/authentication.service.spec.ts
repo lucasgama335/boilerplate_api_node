@@ -1,5 +1,4 @@
 import { AppError } from '@/common/exceptions/AppError';
-import { IAuthRateLimiter } from '../authentication.limiters';
 import { IGeolocationProvider } from '@/common/infra/providers/geo-location.provider';
 import { IHashProvider } from '@/common/infra/providers/hash.provider';
 import { ITokenProvider } from '@/common/infra/providers/token.provider';
@@ -10,7 +9,9 @@ import { IUserSessionsRevocationProvider } from '@/modules/authentication/provid
 import { makeCreateUser } from '@/modules/users/tests/factories/users.factory';
 import { InMemoryUsersRepository } from '@/modules/users/tests/repositories/in-memory-users.repository';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { IAuthRateLimiter } from '../authentication.limiters';
 import { AuthenticationService } from '../authentication.service';
+import { GraceRotationEntry, IRefreshGraceCacheProvider } from '../providers/refresh-grace-cache.provider';
 import { AuthenticateUserDTO } from '../schemas/authentication.schemas';
 import { InMemoryLoginAttemptsRepository } from './repositories/in-memory-login-attempts.repository';
 import { InMemoryRefreshTokensRepository } from './repositories/in-memory-refresh-tokens.repository';
@@ -34,11 +35,22 @@ describe('loginUser', () => {
     let userAgentProvider: IUserAgentProvider;
     let userSessionsRevocationProvider: IUserSessionsRevocationProvider;
     let authRateLimiter: IAuthRateLimiter;
+    let refreshGraceCacheProvider: IRefreshGraceCacheProvider;
 
     beforeEach(() => {
         usersRepository = new InMemoryUsersRepository();
         refreshTokensRepository = new InMemoryRefreshTokensRepository();
         loginAttemptsRepository = new InMemoryLoginAttemptsRepository();
+        const graceCacheStore = new Map<string, GraceRotationEntry>();
+        refreshGraceCacheProvider = {
+            get: vi.fn(async (key: string) => graceCacheStore.get(key) ?? null),
+            set: vi.fn(async (key: string, entry: GraceRotationEntry) => {
+                graceCacheStore.set(key, entry);
+            }),
+            del: vi.fn(async (key: string) => {
+                graceCacheStore.delete(key);
+            }),
+        };
 
         hashProvider = {
             hash: vi.fn(),
@@ -79,6 +91,7 @@ describe('loginUser', () => {
             userAgentProvider,
             userSessionsRevocationProvider,
             authRateLimiter,
+            refreshGraceCacheProvider,
         );
     });
 
@@ -242,11 +255,7 @@ describe('loginUser', () => {
             const createdUser = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
             vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
 
-            const result = await authenticationService.loginUser(
-                { email: createdUser.email, password: 'any-password', rememberMe: false },
-                IP,
-                USER_AGENT,
-            );
+            const result = await authenticationService.loginUser({ email: createdUser.email, password: 'any-password', rememberMe: false }, IP, USER_AGENT);
 
             const expected = new Date(now);
             expected.setHours(expected.getHours() + env.EPHEMERAL_REFRESH_TOKEN_EXPIRES_HOURS);
@@ -452,6 +461,45 @@ describe('loginUser', () => {
             expect(result.expiresAt).toEqual(expected);
             expect(refreshTokensRepository.items[1].isPersistent).toBe(false);
         });
+
+        it('GRACE PERIOD: deve negar acesso e limpar o cache se a sessão substituta (RT2) já tiver sido revogada', async () => {
+            const rawToken = 'raw-token-rt1';
+            await refreshTokensRepository.create('user-1', hashToken(rawToken), new Date(Date.now() + 60_000), IP, null, null, null, null, null);
+            vi.spyOn(tokenProvider, 'generate').mockReturnValue('access-token-rt2');
+
+            // 1. Primeira rotação gera RT2 e popula o grace cache
+            await authenticationService.refresh(rawToken, IP, USER_AGENT);
+            const replacementToken = refreshTokensRepository.items[1];
+
+            // 2. Simula encerramento da sessão substituta (RT2) logo em seguida
+            await refreshTokensRepository.revokeToken(replacementToken.id, undefined, true);
+
+            // 3. Replay de RT1 dentro dos 20s não pode ressuscitar RT2
+            await expect(authenticationService.refresh(rawToken, IP, USER_AGENT)).rejects.toMatchObject({
+                statusCode: 401,
+                message: 'Sessão revogada. Faça login novamente.',
+            });
+            expect(refreshGraceCacheProvider.del).toHaveBeenCalledWith(hashToken(rawToken));
+        });
+
+        it('CONCORRÊNCIA (F5 rápido): duas requisições simultâneas com o mesmo token devem devolver a mesma rotação e deixar apenas 1 token ativo', async () => {
+            const rawToken = 'raw-token-f5-race';
+            await refreshTokensRepository.create('user-1', hashToken(rawToken), new Date(Date.now() + 60_000), IP, null, null, null, null, null);
+
+            vi.spyOn(tokenProvider, 'generate').mockImplementation((_userId, sid) => `access-${sid}`);
+
+            const [res1, res2] = await Promise.all([authenticationService.refresh(rawToken, IP, USER_AGENT), authenticationService.refresh(rawToken, IP, USER_AGENT)]);
+
+            // Ambas devolvem exatamente o mesmo par de tokens (browser sempre recupera o cookie)
+            expect(res1.refreshToken).toBeTypeOf('string');
+            expect(res2.refreshToken).toBe(res1.refreshToken);
+            expect(res2.accessToken).toBe(res1.accessToken);
+
+            // No banco: RT1 revogado, apenas RT2 ativo (zero tokens órfãos)
+            const activeTokens = refreshTokensRepository.items.filter((t) => t.revokedAt === null);
+            expect(activeTokens).toHaveLength(1);
+            expect(refreshTokensRepository.items).toHaveLength(2);
+        });
     });
 
     describe('createResetPassword', () => {
@@ -568,7 +616,7 @@ describe('loginUser', () => {
 
             await expect(authenticationService.changeAuthenticatedUserPassword(createdUser.id, createdUser.passwordHash, 'refresh-token', 'oldPass')).rejects.toMatchObject({
                 message: 'A senha atual está errada.',
-                statusCode: 401,
+                statusCode: 400,
             });
         });
 
@@ -669,7 +717,7 @@ describe('loginUser', () => {
 
             await authenticationService.revokeByRawToken(rawToken);
 
-            expect(spyRevokeToken).toHaveBeenCalledWith(tokenId); // Passamos o ID real retornado pela criação
+            expect(spyRevokeToken).toHaveBeenCalledWith(tokenId, undefined, true); // Passamos o ID real retornado pela criação
             expect(spyRevokeAllTokensByUser).not.toHaveBeenCalled();
         });
 
