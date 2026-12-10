@@ -11,6 +11,10 @@ describe('[UNIT TEST]: Middleware - Validate Query', () => {
     const testSchema = z.object({
         page: z.coerce.number().default(1),
         search: z.string().optional(),
+        isEmailConfirmed: z
+            .enum(['true', 'false'])
+            .transform((val) => val === 'true')
+            .optional(),
     });
 
     beforeEach(() => {
@@ -19,18 +23,19 @@ describe('[UNIT TEST]: Middleware - Validate Query', () => {
         nextFunction = vi.fn();
     });
 
-    it('deve validar a query, atribuir os valores default e manter a MESMA referência de memória do objeto (getter bypass)', async () => {
-        mockReq.query = { search: 'teste' };
-
-        // Salvamos a referência original do objeto na memória
-        const originalQueryRef = mockReq.query;
+    it('deve validar a query, aplicar coerções/transformações e sobrescrever o getter de req.query do Express 5', async () => {
+        const proto = {
+            get query() {
+                return { search: 'teste', isEmailConfirmed: 'true' };
+            },
+        };
+        const express5Req = Object.create(proto) as Request;
 
         const middleware = validateQueryMiddleware(testSchema);
-        await middleware(mockReq as Request, mockRes as Response, nextFunction);
+        await middleware(express5Req, mockRes as Response, nextFunction);
 
-        expect(mockReq.query).toEqual({ page: 1, search: 'teste' });
-        // 🛡️ Garante que a referência do objeto não mudou, apenas as chaves internas (vital pro Express)
-        expect(mockReq.query).toBe(originalQueryRef);
+        expect(express5Req.query).toEqual({ page: 1, search: 'teste', isEmailConfirmed: true });
+        expect(typeof (express5Req.query as Record<string, unknown>).isEmailConfirmed).toBe('boolean');
         expect(nextFunction).toHaveBeenCalledOnce();
     });
 
@@ -40,13 +45,12 @@ describe('[UNIT TEST]: Middleware - Validate Query', () => {
 
         await middleware(mockReq as Request, mockRes as Response, nextFunction);
 
-        // Removeu o campo malicioso e fez a coerção da página para Number
         expect(mockReq.query).toEqual({ page: 2 });
         expect(nextFunction).toHaveBeenCalledOnce();
     });
 
     it('deve repassar o ZodError para o next(error) em caso de falha de validação', async () => {
-        mockReq.query = { page: 'not-a-number' }; // Vai falhar na coerção matemática
+        mockReq.query = { page: 'not-a-number' };
         const middleware = validateQueryMiddleware(testSchema);
 
         await middleware(mockReq as Request, mockRes as Response, nextFunction);

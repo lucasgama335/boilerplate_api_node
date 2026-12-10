@@ -6,12 +6,15 @@ export const validateQueryMiddleware = <T extends z.ZodTypeAny>(schema: T) => {
         try {
             const parsedQuery = await schema.parseAsync(req.query);
 
-            // 🛡️ Como req.query é somente leitura (possui apenas getter),
-            // limpamos as chaves antigas e atribuímos as novas validadas/coercidas:
-            for (const key in req.query) {
-                delete req.query[key];
-            }
-            Object.assign(req.query, parsedQuery);
+            // No Express 5, req.query é um getter no prototype que re-parseia a URL a cada acesso.
+            // Definir a propriedade diretamente na instância de req preserva os tipos convertidos
+            // pelo Zod (boolean, number, Date, defaults) e remove campos não declarados.
+            Object.defineProperty(req, 'query', {
+                value: parsedQuery,
+                writable: true,
+                enumerable: true,
+                configurable: true,
+            });
 
             return next();
         } catch (error) {
