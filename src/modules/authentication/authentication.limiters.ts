@@ -11,6 +11,10 @@ export const authLimiters = {
     forgotPasswordEmail: createRateLimiter({ scope: 'email', windowMs: WINDOW_MS * 4, max: 3, prefix: 'rl:auth:email:forgot-password:' }),
     resetPasswordIp: createRateLimiter({ scope: 'ip', windowMs: WINDOW_MS, max: 10, prefix: 'rl:auth:ip:reset-password:' }),
     changePasswordId: createRateLimiter({ scope: 'userId', windowMs: WINDOW_MS, max: 5, prefix: 'rl:users:user_id:change-password:' }),
+    twoFactorSetupUser: createRateLimiter({ scope: 'userId', windowMs: WINDOW_MS, max: 10, prefix: 'rl:auth:user_id:2fa-setup:' }),
+    twoFactorConfirmUser: createRateLimiter({ scope: 'userId', windowMs: WINDOW_MS, max: 10, prefix: 'rl:auth:user_id:2fa-confirm:' }),
+    twoFactorSensitiveUser: createRateLimiter({ scope: 'userId', windowMs: WINDOW_MS, max: 5, prefix: 'rl:auth:user_id:2fa-sensitive:' }),
+    twoFactorVerifyIp: createRateLimiter({ scope: 'ip', windowMs: WINDOW_MS, max: 15, prefix: 'rl:auth:ip:2fa-verify:' }),
 } as const;
 
 /**

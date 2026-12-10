@@ -10,13 +10,42 @@ import { env } from '@/env';
 import { IUserSessionsRevocationProvider } from '@/modules/authentication/providers/authentication.provider';
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
 import crypto from 'node:crypto';
-import { SafeUser, toSafeUser } from '../users/types/users.types';
+import { SafeUser, toSafeUser, User } from '../users/types/users.types';
 import { IAuthRateLimiter } from './authentication.limiters';
 import { IRefreshGraceCacheProvider } from './providers/refresh-grace-cache.provider';
+import { ITotpProvider } from './providers/totp.provider';
+import { ITwoFactorStateProvider } from './providers/two-factor-state.provider';
 import { ILoginAttemptsRepository } from './repositories/login-attempts.repository';
 import { IRefreshTokensRepository } from './repositories/refresh-tokens.repository';
+import { ITrustedDevicesRepository } from './repositories/trusted-devices.repository';
+import { IUserBackupCodesRepository } from './repositories/user-backup-codes.repository';
 import { AuthenticateUserDTO } from './schemas/authentication.schemas';
+import { VerifyTwoFactorLoginDTO } from './schemas/two-factor.schemas';
 import { PaginatedLoginAttemptsResponse, RefreshToken, SafeSession } from './types/authentication.types';
+
+const MAX_TWO_FACTOR_CHALLENGE_ATTEMPTS = 5;
+
+export interface IssuedSessionResult {
+    user: SafeUser;
+    accessToken: string;
+    refreshToken: string;
+    refreshTokenExpiresAt: Date;
+    isPersistent: boolean;
+}
+
+export type LoginUserResult =
+    | {
+          requiresTwoFactor: true;
+          challengeToken: string;
+      }
+    | ({
+          requiresTwoFactor: false;
+      } & IssuedSessionResult);
+
+export type VerifyTwoFactorLoginResult = IssuedSessionResult & {
+    trustedDeviceToken?: string;
+    trustedDeviceExpiresAt?: Date;
+};
 
 export class AuthenticationService {
     constructor(
@@ -30,6 +59,10 @@ export class AuthenticationService {
         private readonly userSessionRevocationProvider: IUserSessionsRevocationProvider,
         private readonly authRateLimiter: IAuthRateLimiter,
         private readonly refreshGraceCacheProvider: IRefreshGraceCacheProvider,
+        private readonly userBackupCodesRepository: IUserBackupCodesRepository,
+        private readonly trustedDevicesRepository: ITrustedDevicesRepository,
+        private readonly totpProvider: ITotpProvider,
+        private readonly twoFactorStateProvider: ITwoFactorStateProvider,
     ) {}
 
     private calculateRefreshTokenExpiration(isPersistent: boolean): Date {
@@ -42,11 +75,7 @@ export class AuthenticationService {
         return expiresAt;
     }
 
-    async loginUser(
-        data: AuthenticateUserDTO,
-        ipAddress: string,
-        userAgentString: string,
-    ): Promise<{ user: SafeUser; accessToken: string; refreshToken: string; refreshTokenExpiresAt: Date; isPersistent: boolean }> {
+    async loginUser(data: AuthenticateUserDTO, ipAddress: string, userAgentString: string, trustedDeviceToken?: string): Promise<LoginUserResult> {
         const { email, password, rememberMe = true } = data;
 
         const user = await this.userRepository.findByEmail(email);
@@ -62,35 +91,140 @@ export class AuthenticationService {
             throw new AppError('E-mail ou senha inválidos.', 401);
         }
 
-        // Gera os novos tokens (refreshToken + accessToken vinculado ao sessionId)
-        const rawRefreshToken = crypto.randomBytes(64).toString('hex');
-        const hashedRefreshToken = hashToken(rawRefreshToken);
-        const expiresAt = this.calculateRefreshTokenExpiration(rememberMe);
+        // Se o usuário tem 2FA ativo, checa se o cookie de dispositivo confiável dispensa o segundo fator
+        if (user.isTwoFactorEnabled) {
+            if (trustedDeviceToken) {
+                const trustedDevice = await this.trustedDevicesRepository.findValidByTokenHash(user.id, hashToken(trustedDeviceToken));
+                if (trustedDevice) {
+                    await this.trustedDevicesRepository.touchLastUsed(trustedDevice.id);
+                    const session = await this.issueAuthenticatedSession(user, rememberMe, ipAddress, userAgentString);
+                    return { requiresTwoFactor: false, ...session };
+                }
+            }
 
-        const sessionId = await this.refreshTokenRepository.create(
-            user.id,
-            hashedRefreshToken,
-            expiresAt,
-            ipAddress,
-            location.city,
-            location.region,
-            location.country,
-            device.os,
-            device.deviceType,
-            undefined,
-            rememberMe,
-        );
-        const accessToken = this.tokenProvider.generate(user.id, sessionId);
-        await this.userRepository.updateLastLogin(user.id, new Date());
-        await this.loginAttemptsRepository.generateAttempt('success', ipAddress, location.city, location.region, location.country, device.os, device.deviceType, email, user.id);
-        await this.authRateLimiter.resetLoginLimits(ipAddress, email); // 🛡️ Reseta o rate limit de login (IP + conta)
+            const challengeToken = crypto.randomBytes(32).toString('hex');
+            await this.twoFactorStateProvider.saveLoginChallenge(
+                hashToken(challengeToken),
+                {
+                    userId: user.id,
+                    rememberMe,
+                    createdAt: Date.now(),
+                },
+                env.TWO_FACTOR_CHALLENGE_TTL_SECONDS,
+            );
+
+            return {
+                requiresTwoFactor: true,
+                challengeToken,
+            };
+        }
+
+        const session = await this.issueAuthenticatedSession(user, rememberMe, ipAddress, userAgentString);
+        return { requiresTwoFactor: false, ...session };
+    }
+
+    async verifyTwoFactorLogin(data: VerifyTwoFactorLoginDTO, ipAddress: string, userAgentString: string): Promise<VerifyTwoFactorLoginResult> {
+        const challengeHash = hashToken(data.challengeToken);
+        const challenge = await this.twoFactorStateProvider.getLoginChallenge(challengeHash);
+
+        if (!challenge) {
+            throw new AppError('Sessão de verificação expirada ou inválida. Faça login novamente.', 401);
+        }
+
+        // Incrementa atomicamente no Redis ANTES de validar para impedir bypass por concorrência
+        const attemptNumber = await this.twoFactorStateProvider.incrementChallengeAttempts(challengeHash, env.TWO_FACTOR_CHALLENGE_TTL_SECONDS);
+        if (attemptNumber > MAX_TWO_FACTOR_CHALLENGE_ATTEMPTS) {
+            await this.twoFactorStateProvider.deleteLoginChallenge(challengeHash);
+            throw new AppError('Muitas tentativas inválidas. Faça login novamente.', 401);
+        }
+
+        const user = await this.userRepository.findById(challenge.userId);
+        if (!user || !user.isEmailConfirmed || !user.isTwoFactorEnabled || !user.totpSecret) {
+            await this.twoFactorStateProvider.deleteLoginChallenge(challengeHash);
+            throw new AppError('Sessão de verificação expirada ou inválida. Faça login novamente.', 401);
+        }
+
+        let verified = false;
+        let failureMessage = 'Código de verificação inválido.';
+
+        if (data.code) {
+            const secretBase32 = this.totpProvider.decryptSecret(user.totpSecret);
+            if (!secretBase32) {
+                await this.twoFactorStateProvider.deleteLoginChallenge(challengeHash);
+                throw new AppError('Não foi possível validar o segundo fator. Contate o suporte.', 500);
+            }
+
+            const validatedCounter = this.totpProvider.verifyCode(secretBase32, data.code);
+            if (validatedCounter !== null) {
+                const isFirstUse = await this.twoFactorStateProvider.tryMarkTotpCounterUsed(user.id, validatedCounter);
+                if (!isFirstUse) {
+                    failureMessage = 'Este código já foi utilizado. Aguarde a geração de um novo código.';
+                } else {
+                    verified = true;
+                }
+            }
+        } else if (data.recoveryCode) {
+            const codeHash = this.totpProvider.hashBackupCode(user.id, data.recoveryCode);
+            verified = await this.userBackupCodesRepository.consumeByHash(user.id, codeHash);
+            if (!verified) {
+                failureMessage = 'Código de recuperação inválido ou já utilizado.';
+            }
+        }
+
+        if (!verified) {
+            const location = this.geolocationProvider.lookup(ipAddress);
+            const device = this.userAgentProvider.parse(userAgentString);
+            await this.loginAttemptsRepository.generateAttempt(
+                'fail',
+                ipAddress,
+                location.city,
+                location.region,
+                location.country,
+                device.os,
+                device.deviceType,
+                user.email,
+                user.id,
+            );
+
+            if (attemptNumber >= MAX_TWO_FACTOR_CHALLENGE_ATTEMPTS) {
+                await this.twoFactorStateProvider.deleteLoginChallenge(challengeHash);
+                throw new AppError('Muitas tentativas inválidas. Faça login novamente.', 401);
+            }
+
+            throw new AppError(failureMessage, 400);
+        }
+
+        const consumed = await this.twoFactorStateProvider.consumeLoginChallenge(challengeHash);
+        if (!consumed) {
+            throw new AppError('Sessão de verificação expirada ou inválida. Faça login novamente.', 401);
+        }
+
+        const session = await this.issueAuthenticatedSession(user, challenge.rememberMe, ipAddress, userAgentString);
+
+        let trustedDeviceToken: string | undefined;
+        let trustedDeviceExpiresAt: Date | undefined;
+
+        if (data.trustDevice) {
+            const device = this.userAgentProvider.parse(userAgentString);
+            trustedDeviceToken = crypto.randomBytes(48).toString('hex');
+            trustedDeviceExpiresAt = new Date();
+            trustedDeviceExpiresAt.setDate(trustedDeviceExpiresAt.getDate() + env.TRUSTED_DEVICE_EXPIRES_DAYS);
+
+            await this.trustedDevicesRepository.create({
+                userId: user.id,
+                tokenHash: hashToken(trustedDeviceToken),
+                expiresAt: trustedDeviceExpiresAt,
+                ipAddress,
+                browser: device.browser,
+                os: device.os,
+                deviceType: device.deviceType,
+            });
+        }
 
         return {
-            user: toSafeUser(user),
-            accessToken,
-            refreshToken: rawRefreshToken,
-            refreshTokenExpiresAt: expiresAt,
-            isPersistent: rememberMe,
+            ...session,
+            trustedDeviceToken,
+            trustedDeviceExpiresAt,
         };
     }
 
@@ -209,6 +343,7 @@ export class AuthenticationService {
         if (diffInSeconds > env.GRACE_PERIOD_SECONDS) {
             await this.refreshTokenRepository.revokeAllTokensByUser(revokedToken.userId);
             await this.userSessionRevocationProvider.revokeAllTokens(revokedToken.userId);
+            await this.trustedDevicesRepository.revokeAllByUser(revokedToken.userId);
             throw new AppError('Sessão comprometida. Faça login novamente.', 401);
         }
 
@@ -293,9 +428,16 @@ export class AuthenticationService {
         await this.userRepository.updatePassword(userId, hashedPassword, user.isEmailConfirmed);
         await this.userSessionRevocationProvider.revokeAllTokens(userId);
         await this.refreshTokenRepository.revokeAllTokensByUser(userId);
+        await this.trustedDevicesRepository.revokeAllByUser(userId);
     }
 
-    async changeAuthenticatedUserPassword(userId: string, newPassword: string, currentRefreshToken: string, oldPassword: string): Promise<{ user: SafeUser; accessToken: string }> {
+    async changeAuthenticatedUserPassword(
+        userId: string,
+        newPassword: string,
+        currentRefreshToken: string,
+        oldPassword: string,
+        currentTrustedDeviceToken?: string,
+    ): Promise<{ user: SafeUser; accessToken: string }> {
         const user = await this.userRepository.findById(userId);
         if (!user) {
             throw new AppError('E-mail ou senha inválidos.', 401);
@@ -318,8 +460,10 @@ export class AuthenticationService {
             await this.refreshTokenRepository.revokeAllTokensByUser(userId, hashedToken);
             const keptSession = await this.refreshTokenRepository.findByTokenHash(hashedToken);
             keptSessionId = keptSession?.id;
+            await this.trustedDevicesRepository.revokeAllByUser(userId, currentTrustedDeviceToken ? hashToken(currentTrustedDeviceToken) : undefined);
         } else {
             await this.refreshTokenRepository.revokeAllTokensByUser(userId);
+            await this.trustedDevicesRepository.revokeAllByUser(userId);
         }
 
         // Gera o token de acesso
@@ -345,6 +489,7 @@ export class AuthenticationService {
             if (diffInSeconds > env.GRACE_PERIOD_SECONDS) {
                 await this.refreshTokenRepository.revokeAllTokensByUser(tokenRecord.userId);
                 await this.userSessionRevocationProvider.revokeAllTokens(tokenRecord.userId);
+                await this.trustedDevicesRepository.revokeAllByUser(tokenRecord.userId);
                 throw new AppError('Refresh token inválido ou já utilizado.', 401);
             }
 
@@ -363,7 +508,12 @@ export class AuthenticationService {
         await this.userSessionRevocationProvider.revokeSession(tokenRecord.id);
     }
 
-    async revokeSessionsService(userId: string, keepCurrentSession: boolean, currentRefreshToken?: string): Promise<{ accessToken: string | null }> {
+    async revokeSessionsService(
+        userId: string,
+        keepCurrentSession: boolean,
+        currentRefreshToken?: string,
+        currentTrustedDeviceToken?: string,
+    ): Promise<{ accessToken: string | null }> {
         // Invalida todos os Access Tokens emitidos no passado (incluindo o da sessão atual)
         await this.userSessionRevocationProvider.revokeAllTokens(userId);
 
@@ -371,6 +521,7 @@ export class AuthenticationService {
             // Mantém apenas o Refresh Token atual vivo no banco
             const hashedToken = hashToken(currentRefreshToken);
             await this.refreshTokenRepository.revokeAllTokensByUser(userId, hashedToken);
+            await this.trustedDevicesRepository.revokeAllByUser(userId, currentTrustedDeviceToken ? hashToken(currentTrustedDeviceToken) : undefined);
             const keptSession = await this.refreshTokenRepository.findByTokenHash(hashedToken);
 
             // Como matamos todos os Access Tokens no passo 1, geramos um NOVO
@@ -381,6 +532,7 @@ export class AuthenticationService {
 
         // Destrói TODOS os Refresh Tokens do banco (Logout global absoluto)
         await this.refreshTokenRepository.revokeAllTokensByUser(userId);
+        await this.trustedDevicesRepository.revokeAllByUser(userId);
 
         return { accessToken: null };
     }
@@ -421,6 +573,52 @@ export class AuthenticationService {
                 total,
                 totalPages,
             },
+        };
+    }
+
+    private async issueAuthenticatedSession(user: User, rememberMe: boolean, ipAddress: string, userAgentString: string): Promise<IssuedSessionResult> {
+        const location = this.geolocationProvider.lookup(ipAddress);
+        const device = this.userAgentProvider.parse(userAgentString);
+
+        const rawRefreshToken = crypto.randomBytes(64).toString('hex');
+        const hashedRefreshToken = hashToken(rawRefreshToken);
+        const expiresAt = this.calculateRefreshTokenExpiration(rememberMe);
+
+        const sessionId = await this.refreshTokenRepository.create(
+            user.id,
+            hashedRefreshToken,
+            expiresAt,
+            ipAddress,
+            location.city,
+            location.region,
+            location.country,
+            device.os,
+            device.deviceType,
+            undefined,
+            rememberMe,
+        );
+        const accessToken = this.tokenProvider.generate(user.id, sessionId);
+
+        await this.userRepository.updateLastLogin(user.id, new Date());
+        await this.loginAttemptsRepository.generateAttempt(
+            'success',
+            ipAddress,
+            location.city,
+            location.region,
+            location.country,
+            device.os,
+            device.deviceType,
+            user.email,
+            user.id,
+        );
+        await this.authRateLimiter.resetLoginLimits(ipAddress, user.email);
+
+        return {
+            user: toSafeUser(user),
+            accessToken,
+            refreshToken: rawRefreshToken,
+            refreshTokenExpiresAt: expiresAt,
+            isPersistent: rememberMe,
         };
     }
 }

@@ -15,3 +15,7 @@ export type TransactionClient = Parameters<Parameters<DatabaseType['transaction'
 export const testDatabaseConnection = async (): Promise<void> => {
     await pool.query('SELECT 1');
 };
+
+export const closeDatabaseConnection = async (): Promise<void> => {
+    await pool.end();
+};

@@ -28,6 +28,13 @@ const envSchema = z.object({
     RESET_PASSWORD_TOKEN_EXPIRES_AT: z.string().default('30m'),
     CONFIRM_EMAIL_TOKEN_EXPIRES_AT: z.string().default('30m'),
 
+    // Autenticação em Dois Fatores (2FA)
+    TWO_FACTOR_ENCRYPTION_KEY: z.string().min(32, 'A TWO_FACTOR_ENCRYPTION_KEY deve ter no mínimo 32 caracteres para ser segura'),
+    TOTP_ISSUER: z.string().default('Vértice'),
+    TWO_FACTOR_SETUP_TTL_SECONDS: z.coerce.number().default(600), // 10 min para ler o QR e confirmar
+    TWO_FACTOR_CHALLENGE_TTL_SECONDS: z.coerce.number().default(300), // 5 min para digitar o código no login
+    TRUSTED_DEVICE_EXPIRES_DAYS: z.coerce.number().default(30),
+
     // Redis
     REDIS_HOST: z.string().default('localhost'),
     REDIS_PORT: z.coerce.number().default(6379),

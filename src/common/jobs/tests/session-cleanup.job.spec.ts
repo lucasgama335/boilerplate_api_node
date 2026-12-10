@@ -1,5 +1,6 @@
 import { InMemoryLoginAttemptsRepository } from '@/modules/authentication/tests/repositories/in-memory-login-attempts.repository';
 import { InMemoryRefreshTokensRepository } from '@/modules/authentication/tests/repositories/in-memory-refresh-tokens.repository';
+import { InMemoryTrustedDevicesRepository } from '@/modules/authentication/tests/repositories/in-memory-trusted-devices.repository';
 import { describe, expect, it, vi } from 'vitest';
 import { runSessionCleanup } from '../session-cleanup.job';
 
@@ -8,9 +9,10 @@ vi.mock('@/common/utils/logger', () => ({
 }));
 
 describe('[UNIT TEST]: Session Cleanup Job', () => {
-    it('deve remover refresh tokens expirados/revogados antigos e login_attempts antigos mantendo os válidos', async () => {
+    it('deve remover refresh tokens, login_attempts e trusted_devices expirados/revogados antigos mantendo os válidos', async () => {
         const refreshTokenRepository = new InMemoryRefreshTokensRepository();
         const loginAttemptsRepository = new InMemoryLoginAttemptsRepository();
+        const trustedDevicesRepository = new InMemoryTrustedDevicesRepository();
 
         const now = new Date();
         const expiredDate = new Date(now.getTime() - 60_000);
@@ -26,16 +28,38 @@ describe('[UNIT TEST]: Session Cleanup Job', () => {
         loginAttemptsRepository.items[0].createdAt = oldDate;
         await loginAttemptsRepository.generateAttempt('success', '1.1.1.1', null, null, null, null, null, 'a@b.com', 'user-1');
 
+        await trustedDevicesRepository.create({
+            userId: 'user-1',
+            tokenHash: 'expired-device',
+            expiresAt: expiredDate,
+            ipAddress: '1.1.1.1',
+            browser: 'Chrome',
+            os: 'Windows',
+            deviceType: 'desktop',
+        });
+        await trustedDevicesRepository.create({
+            userId: 'user-1',
+            tokenHash: 'valid-device',
+            expiresAt: futureDate,
+            ipAddress: '1.1.1.1',
+            browser: 'Chrome',
+            os: 'Windows',
+            deviceType: 'desktop',
+        });
+
         const result = await runSessionCleanup({
             refreshTokenRepository,
             loginAttemptsRepository,
+            trustedDevicesRepository,
             revokedTokenRetentionDays: 7,
             loginAttemptsRetentionDays: 90,
         });
 
-        expect(result).toEqual({ deletedRefreshTokens: 2, deletedLoginAttempts: 1 });
+        expect(result).toEqual({ deletedRefreshTokens: 2, deletedLoginAttempts: 1, deletedTrustedDevices: 1 });
         expect(refreshTokenRepository.items).toHaveLength(1);
         expect(refreshTokenRepository.items[0].hashedToken).toBe('valid-hash');
         expect(loginAttemptsRepository.items).toHaveLength(1);
+        expect(trustedDevicesRepository.items).toHaveLength(1);
+        expect(trustedDevicesRepository.items[0].tokenHash).toBe('valid-device');
     });
 });

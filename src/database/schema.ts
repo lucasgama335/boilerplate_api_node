@@ -57,6 +57,42 @@ export const refreshTokens = pgTable(
     (table) => [index('refresh_tokens_user_id_idx').on(table.userId)], // 👇 Criamos um índice B-Tree na coluna user_id para otimizar buscas e revogações por usuário
 );
 
+// Tabela de Códigos de Recuperação 2FA (uso único, armazenados apenas como HMAC-SHA256)
+export const userBackupCodes = pgTable(
+    'user_backup_codes',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        userId: uuid('user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        codeHash: varchar('code_hash', { length: 255 }).notNull(),
+        usedAt: timestamp('used_at', { withTimezone: true }),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [index('user_backup_codes_user_id_idx').on(table.userId)],
+);
+
+// Tabela de Dispositivos Confiáveis (dispensa 2FA por 30 dias via cookie httpOnly dedicado)
+export const trustedDevices = pgTable(
+    'trusted_devices',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        userId: uuid('user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        tokenHash: varchar('token_hash', { length: 255 }).notNull().unique(),
+        expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+        revokedAt: timestamp('revoked_at', { withTimezone: true }),
+        lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+        ipAddress: inet('ip_address').notNull(),
+        browser: text('browser'),
+        os: text('os'),
+        deviceType: text('device_type'),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [index('trusted_devices_user_id_idx').on(table.userId)],
+);
+
 export const loginAttemptsStatus = pgEnum('login_attempt_status', ['success', 'fail']);
 export const loginAttempts = pgTable(
     'login_attempts',

@@ -1,4 +1,4 @@
-import { loginAttempts, refreshTokens } from '../../../database/schema';
+import { loginAttempts, refreshTokens, trustedDevices, userBackupCodes } from '../../../database/schema';
 import type { SafeUser, User } from '../../users/types/users.types';
 
 // ==========================================
@@ -45,4 +45,13 @@ export type LoginAttemptWithUser = LoginAttempt & {
     // O usuário pode ser nulo aqui, pois tentativas de login falhas
     // podem ocorrer com e-mails não cadastrados
     user: User | null;
+};
+
+// ==========================================
+// 2FA AUTHENTICATION
+// ==========================================
+export type UserBackupCode = typeof userBackupCodes.$inferSelect;
+export type TrustedDevice = typeof trustedDevices.$inferSelect;
+export type SafeTrustedDevice = Omit<TrustedDevice, 'tokenHash'> & {
+    isCurrent: boolean;
 };

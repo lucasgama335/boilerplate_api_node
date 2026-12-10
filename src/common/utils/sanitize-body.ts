@@ -12,6 +12,13 @@ const SENSITIVE_KEYS = new Set([
     'refreshtoken',
     'resetpasswordtoken',
     'totpsecret',
+    'code',
+    'recoverycode',
+    'backupcode',
+    'backupcodes',
+    'challengetoken',
+    'manualentrykey',
+    'otpauthurl',
     // Dados pessoais (PII - LGPD)
     'email',
     'firstname',

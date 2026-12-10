@@ -1,4 +1,4 @@
-import { DatabaseType } from '@/database';
+import { DatabaseType, TransactionClient } from '@/database';
 import { departmentPermissions, departments, permissions, userDepartments, users } from '@/database/schema';
 import { and, count, desc, eq, gte, ilike, inArray, lte, or } from 'drizzle-orm';
 import { CreateUserDTO, UpdateUserDTO, User, UsersFilters, UsersFindManyResponse } from '../types/users.types';
@@ -23,6 +23,9 @@ export interface IUsersRepository {
     updatePassword(userId: string, newPassword: string, isEmailConfirmed?: boolean): Promise<User>;
     updateLastLogin(userId: string, date: Date): Promise<void>;
     confirmEmail(userId: string): Promise<void>;
+
+    updateTwoFactor(userId: string, totpSecret: string | null, isTwoFactorEnabled: boolean, db?: TransactionClient): Promise<User>;
+    transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
 }
 
 export class DrizzleUsersRepository implements IUsersRepository {
@@ -169,5 +172,16 @@ export class DrizzleUsersRepository implements IUsersRepository {
 
     async confirmEmail(userId: string): Promise<void> {
         await this.db.update(users).set({ isEmailConfirmed: true, updatedAt: new Date() }).where(eq(users.id, userId));
+    }
+
+    async updateTwoFactor(userId: string, totpSecret: string | null, isTwoFactorEnabled: boolean, db?: TransactionClient): Promise<User> {
+        const executor = db || this.db;
+        const [updated] = await executor.update(users).set({ totpSecret, isTwoFactorEnabled, updatedAt: new Date() }).where(eq(users.id, userId)).returning();
+
+        return updated;
+    }
+
+    async transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T> {
+        return await this.db.transaction(fn);
     }
 }

@@ -1,5 +1,7 @@
 import { DrizzleLoginAttemptsRepository } from '@/modules/authentication/repositories/login-attempts.repository';
 import { DrizzleRefreshsTokenRepository } from '@/modules/authentication/repositories/refresh-tokens.repository';
+import { DrizzleTrustedDevicesRepository } from '@/modules/authentication/repositories/trusted-devices.repository';
+import { DrizzleUserBackupCodesRepository } from '@/modules/authentication/repositories/user-backup-codes.repository';
 import { DrizzleConsentsRepository } from '@/modules/consents/repositories/consents.repository';
 import { DrizzleDepartmentPermissionsRepository } from '@/modules/departments/repositories/department-permissions.repository';
 import { DrizzleDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
@@ -21,3 +23,5 @@ export const userDeniedPermissionsRepository = new DrizzleUserDeniedPermissionsR
 export const departmentPermissionsRepository = new DrizzleDepartmentPermissionsRepository(databaseInstance);
 export const userDepartmentsRepository = new DrizzleUserDepartmentsRepository(databaseInstance);
 export const consentsRepository = new DrizzleConsentsRepository(databaseInstance);
+export const userBackupCodesRepository = new DrizzleUserBackupCodesRepository(databaseInstance);
+export const trustedDevicesRepository = new DrizzleTrustedDevicesRepository(databaseInstance);

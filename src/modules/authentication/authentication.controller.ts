@@ -1,6 +1,7 @@
 import { AppError } from '@/common/exceptions/AppError';
 import { logger } from '@/common/utils/logger';
 import { clearRefreshTokenCookie, setRefreshTokenCookie } from '@/common/utils/set-refresh-token-cookie';
+import { clearTrustedDeviceCookie, setTrustedDeviceCookie, TRUSTED_DEVICE_COOKIE_NAME } from '@/common/utils/set-trusted-device-cookie';
 import { Request, Response } from 'express';
 import { AuthenticationService } from './authentication.service';
 
@@ -11,13 +12,34 @@ export class AuthenticationController {
         const { email, password, rememberMe } = req.body;
         const ipAddress = req.ip || req.socket.remoteAddress || '0.0.0.0';
         const userAgentString = req.headers['user-agent'] ?? 'unknown';
+        const trustedDeviceToken = req.cookies?.[TRUSTED_DEVICE_COOKIE_NAME] as string | undefined;
 
-        const { user, accessToken, refreshToken, refreshTokenExpiresAt, isPersistent } = await this.authenticationService.loginUser(
-            { email, password, rememberMe },
-            ipAddress,
-            userAgentString,
-        );
+        const result = await this.authenticationService.loginUser({ email, password, rememberMe }, ipAddress, userAgentString, trustedDeviceToken);
+
+        if (result.requiresTwoFactor) {
+            return res.status(200).json({
+                requiresTwoFactor: true,
+                challengeToken: result.challengeToken,
+            });
+        }
+
+        setRefreshTokenCookie(res, result.refreshToken, result.isPersistent !== false ? result.refreshTokenExpiresAt : undefined);
+
+        return res.status(200).json({ user: result.user, accessToken: result.accessToken });
+    };
+
+    verifyTwoFactorLogin = async (req: Request, res: Response): Promise<Response> => {
+        const ipAddress = req.ip || req.socket.remoteAddress || '0.0.0.0';
+        const userAgentString = req.headers['user-agent'] ?? 'unknown';
+
+        const { user, accessToken, refreshToken, refreshTokenExpiresAt, isPersistent, trustedDeviceToken, trustedDeviceExpiresAt } =
+            await this.authenticationService.verifyTwoFactorLogin(req.body, ipAddress, userAgentString);
+
         setRefreshTokenCookie(res, refreshToken, isPersistent !== false ? refreshTokenExpiresAt : undefined);
+
+        if (trustedDeviceToken && trustedDeviceExpiresAt) {
+            setTrustedDeviceCookie(res, trustedDeviceToken, trustedDeviceExpiresAt);
+        }
 
         return res.status(200).json({ user, accessToken });
     };
@@ -77,9 +99,10 @@ export class AuthenticationController {
     changeAuthenticatedUserPassword = async (req: Request, res: Response): Promise<Response> => {
         const userId = req.user.id;
         const refreshToken = req.cookies?.refreshToken;
+        const trustedDeviceToken = req.cookies?.[TRUSTED_DEVICE_COOKIE_NAME] as string | undefined;
         const { oldPassword, newPassword } = req.body;
 
-        const user = await this.authenticationService.changeAuthenticatedUserPassword(userId, newPassword, refreshToken, oldPassword);
+        const user = await this.authenticationService.changeAuthenticatedUserPassword(userId, newPassword, refreshToken, oldPassword, trustedDeviceToken);
 
         return res.status(200).json(user);
     };
@@ -88,15 +111,17 @@ export class AuthenticationController {
         const userId = req.user.id;
         const keepCurrentSession = req.body.keepCurrentSession; // Zod agarante que esse valor chegará aqui
 
-        // Recupera o Refresh Token atual do cookie
+        // Recupera o Refresh Token e o Trusted Device atuais dos cookies
         const refreshTokenString = req.cookies?.refreshToken;
+        const trustedDeviceToken = req.cookies?.[TRUSTED_DEVICE_COOKIE_NAME] as string | undefined;
 
         // Executa o caso de uso
-        const { accessToken } = await this.authenticationService.revokeSessionsService(userId, keepCurrentSession, refreshTokenString);
+        const { accessToken } = await this.authenticationService.revokeSessionsService(userId, keepCurrentSession, refreshTokenString, trustedDeviceToken);
 
         // Se 'accessToken' é nulo, significa que foi um LOGOUT GLOBAL.
         if (!accessToken) {
             clearRefreshTokenCookie(res);
+            clearTrustedDeviceCookie(res);
             return res.json({ message: 'Você foi desconectado de todos os dispositivos.' });
         }
 

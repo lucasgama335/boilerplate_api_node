@@ -24,9 +24,7 @@ export class InMemoryUsersRepository implements IUsersRepository {
 
         if (filters?.search) {
             const term = filters.search.toLowerCase();
-            filtered = filtered.filter(
-                (u) => u.firstName.toLowerCase().includes(term) || u.lastName.toLowerCase().includes(term) || u.email.toLowerCase().includes(term),
-            );
+            filtered = filtered.filter((u) => u.firstName.toLowerCase().includes(term) || u.lastName.toLowerCase().includes(term) || u.email.toLowerCase().includes(term));
         }
         if (typeof filters?.isEmailConfirmed === 'boolean') {
             filtered = filtered.filter((u) => u.isEmailConfirmed === filters.isEmailConfirmed);
@@ -132,5 +130,21 @@ export class InMemoryUsersRepository implements IUsersRepository {
             user.isEmailConfirmed = true;
             user.updatedAt = new Date();
         }
+    }
+
+    async updateTwoFactor(userId: string, totpSecret: string | null, isTwoFactorEnabled: boolean): Promise<User> {
+        const index = this.items.findIndex((u) => u.id === userId);
+        const updated: User = {
+            ...this.items[index],
+            totpSecret,
+            isTwoFactorEnabled,
+            updatedAt: new Date(),
+        };
+        this.items[index] = updated;
+        return updated;
+    }
+
+    async transaction<T>(fn: (db: Parameters<Parameters<import('@/database').DatabaseType['transaction']>[0]>[0]) => Promise<T>): Promise<T> {
+        return fn(undefined as unknown as Parameters<Parameters<import('@/database').DatabaseType['transaction']>[0]>[0]);
     }
 }

@@ -8,13 +8,18 @@ import { env } from '@/env';
 import { IUserSessionsRevocationProvider } from '@/modules/authentication/providers/authentication.provider';
 import { makeCreateUser } from '@/modules/users/tests/factories/users.factory';
 import { InMemoryUsersRepository } from '@/modules/users/tests/repositories/in-memory-users.repository';
+import * as OTPAuth from 'otpauth';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IAuthRateLimiter } from '../authentication.limiters';
 import { AuthenticationService } from '../authentication.service';
 import { GraceRotationEntry, IRefreshGraceCacheProvider } from '../providers/refresh-grace-cache.provider';
+import { OtpAuthTotpProvider } from '../providers/totp.provider';
+import { ITwoFactorStateProvider, TwoFactorChallengeState } from '../providers/two-factor-state.provider';
 import { AuthenticateUserDTO } from '../schemas/authentication.schemas';
 import { InMemoryLoginAttemptsRepository } from './repositories/in-memory-login-attempts.repository';
 import { InMemoryRefreshTokensRepository } from './repositories/in-memory-refresh-tokens.repository';
+import { InMemoryTrustedDevicesRepository } from './repositories/in-memory-trusted-devices.repository';
+import { InMemoryUserBackupCodesRepository } from './repositories/in-memory-user-backup-codes.repository';
 
 const IP = '203.0.113.10';
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)';
@@ -22,12 +27,14 @@ const LOCATION_INFO = { city: 'São Paulo', region: 'SP', country: 'BR' };
 const DEVICE_INFO = { browser: 'Chrome', os: 'Windows', deviceType: 'desktop' };
 const loginDTO: AuthenticateUserDTO = { email: 'ghost@example.com', password: 'password123' };
 
-describe('loginUser', () => {
+describe('AuthenticationService', () => {
     let authenticationService: AuthenticationService;
 
     let usersRepository: InMemoryUsersRepository;
     let refreshTokensRepository: InMemoryRefreshTokensRepository;
     let loginAttemptsRepository: InMemoryLoginAttemptsRepository;
+    let userBackupCodesRepository: InMemoryUserBackupCodesRepository;
+    let trustedDevicesRepository: InMemoryTrustedDevicesRepository;
 
     let hashProvider: IHashProvider;
     let tokenProvider: ITokenProvider;
@@ -36,11 +43,16 @@ describe('loginUser', () => {
     let userSessionsRevocationProvider: IUserSessionsRevocationProvider;
     let authRateLimiter: IAuthRateLimiter;
     let refreshGraceCacheProvider: IRefreshGraceCacheProvider;
+    let totpProvider: OtpAuthTotpProvider;
+    let twoFactorStateProvider: ITwoFactorStateProvider;
 
     beforeEach(() => {
         usersRepository = new InMemoryUsersRepository();
         refreshTokensRepository = new InMemoryRefreshTokensRepository();
         loginAttemptsRepository = new InMemoryLoginAttemptsRepository();
+        userBackupCodesRepository = new InMemoryUserBackupCodesRepository();
+        trustedDevicesRepository = new InMemoryTrustedDevicesRepository();
+
         const graceCacheStore = new Map<string, GraceRotationEntry>();
         refreshGraceCacheProvider = {
             get: vi.fn(async (key: string) => graceCacheStore.get(key) ?? null),
@@ -49,6 +61,47 @@ describe('loginUser', () => {
             }),
             del: vi.fn(async (key: string) => {
                 graceCacheStore.delete(key);
+            }),
+        };
+
+        totpProvider = new OtpAuthTotpProvider();
+        const pendingSetups = new Map<string, string>();
+        const loginChallenges = new Map<string, TwoFactorChallengeState>();
+        const challengeAttempts = new Map<string, number>();
+        const usedTotpCounters = new Set<string>();
+
+        twoFactorStateProvider = {
+            savePendingSetup: vi.fn(async (userId: string, secret: string) => {
+                pendingSetups.set(userId, secret);
+            }),
+            getPendingSetup: vi.fn(async (userId: string) => pendingSetups.get(userId) ?? null),
+            deletePendingSetup: vi.fn(async (userId: string) => {
+                pendingSetups.delete(userId);
+            }),
+            saveLoginChallenge: vi.fn(async (hash: string, state: TwoFactorChallengeState) => {
+                loginChallenges.set(hash, state);
+                challengeAttempts.delete(hash);
+            }),
+            getLoginChallenge: vi.fn(async (hash: string) => loginChallenges.get(hash) ?? null),
+            incrementChallengeAttempts: vi.fn(async (hash: string) => {
+                const next = (challengeAttempts.get(hash) ?? 0) + 1;
+                challengeAttempts.set(hash, next);
+                return next;
+            }),
+            consumeLoginChallenge: vi.fn(async (hash: string) => {
+                const existed = loginChallenges.delete(hash);
+                challengeAttempts.delete(hash);
+                return existed;
+            }),
+            deleteLoginChallenge: vi.fn(async (hash: string) => {
+                loginChallenges.delete(hash);
+                challengeAttempts.delete(hash);
+            }),
+            tryMarkTotpCounterUsed: vi.fn(async (userId: string, counter: number) => {
+                const key = `${userId}:${counter}`;
+                if (usedTotpCounters.has(key)) return false;
+                usedTotpCounters.add(key);
+                return true;
             }),
         };
 
@@ -92,6 +145,10 @@ describe('loginUser', () => {
             userSessionsRevocationProvider,
             authRateLimiter,
             refreshGraceCacheProvider,
+            userBackupCodesRepository,
+            trustedDevicesRepository,
+            totpProvider,
+            twoFactorStateProvider,
         );
     });
 
@@ -99,7 +156,7 @@ describe('loginUser', () => {
         vi.useRealTimers();
     });
 
-    describe('[method]: #loginUser', async () => {
+    describe('[method]: #loginUser', () => {
         it('deve consultar geolocalização e dispositivo mesmo quando o usuário não existe', async () => {
             const spyGeo = vi.spyOn(geolocationProvider, 'lookup');
             const spyUserAgent = vi.spyOn(userAgentProvider, 'parse');
@@ -188,6 +245,9 @@ describe('loginUser', () => {
 
             const result = await authenticationService.loginUser({ email: createdUser.email, password: 'any-password' }, IP, USER_AGENT);
 
+            expect(result.requiresTwoFactor).toBe(false);
+            if (result.requiresTwoFactor) throw new Error('Esperava login direto sem 2FA');
+
             expect(spyTokenGenerate).toHaveBeenCalledWith(createdUser.id, expect.any(String));
             expect(spyRefreshTokenRepository).toHaveBeenCalledWith(
                 createdUser.id,
@@ -220,14 +280,18 @@ describe('loginUser', () => {
             expect(result.refreshTokenExpiresAt).toBeInstanceOf(Date);
         });
 
-        it('não deve incluir o passwordHash no usuário retornado após login', async () => {
+        it('não deve incluir passwordHash nem totpSecret no usuário retornado após login', async () => {
             const createdUser = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
 
             vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
 
             const result = await authenticationService.loginUser({ email: createdUser.email, password: 'any-password' }, IP, USER_AGENT);
 
+            expect(result.requiresTwoFactor).toBe(false);
+            if (result.requiresTwoFactor) throw new Error('Esperava login direto sem 2FA');
+
             expect(result.user).not.toHaveProperty('passwordHash');
+            expect(result.user).not.toHaveProperty('totpSecret');
         });
 
         it('deve calcular refreshTokenExpiresAt como REFRESH_TOKEN_EXPIRES_AT dias a partir de agora', async () => {
@@ -240,6 +304,9 @@ describe('loginUser', () => {
             vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
 
             const result = await authenticationService.loginUser({ email: createdUser.email, password: 'any-password' }, IP, USER_AGENT);
+
+            expect(result.requiresTwoFactor).toBe(false);
+            if (result.requiresTwoFactor) throw new Error('Esperava login direto sem 2FA');
 
             const expected = new Date(now);
             expected.setDate(expected.getDate() + env.REFRESH_TOKEN_EXPIRES_AT);
@@ -257,6 +324,9 @@ describe('loginUser', () => {
 
             const result = await authenticationService.loginUser({ email: createdUser.email, password: 'any-password', rememberMe: false }, IP, USER_AGENT);
 
+            expect(result.requiresTwoFactor).toBe(false);
+            if (result.requiresTwoFactor) throw new Error('Esperava login direto sem 2FA');
+
             const expected = new Date(now);
             expected.setHours(expected.getHours() + env.EPHEMERAL_REFRESH_TOKEN_EXPIRES_HOURS);
             expect(result.isPersistent).toBe(false);
@@ -265,7 +335,181 @@ describe('loginUser', () => {
         });
     });
 
-    describe('[method]: #refresh', async () => {
+    describe('[method]: #loginUser & #verifyTwoFactorLogin (2FA)', () => {
+        async function createUserWithTwoFactor() {
+            const user = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
+            const { secretBase32 } = totpProvider.generateSecret(user.email);
+            const encryptedSecret = totpProvider.encryptSecret(secretBase32);
+            await usersRepository.updateTwoFactor(user.id, encryptedSecret, true);
+            return { user, secretBase32 };
+        }
+
+        function generateValidOtp(secretBase32: string): string {
+            return new OTPAuth.TOTP({
+                algorithm: 'SHA1',
+                digits: 6,
+                period: 30,
+                secret: OTPAuth.Secret.fromBase32(secretBase32),
+            }).generate();
+        }
+
+        it('deve exigir 2FA e emitir challengeToken sem criar sessão quando usuário tem 2FA ativo e sem dispositivo confiável', async () => {
+            const { user } = await createUserWithTwoFactor();
+            vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
+
+            const result = await authenticationService.loginUser({ email: user.email, password: 'any-password', rememberMe: false }, IP, USER_AGENT);
+
+            expect(result.requiresTwoFactor).toBe(true);
+            if (!result.requiresTwoFactor) throw new Error('Esperava challenge 2FA');
+            expect(result.challengeToken).toBeTypeOf('string');
+            expect(refreshTokensRepository.items).toHaveLength(0);
+            expect(authRateLimiter.resetLoginLimits).not.toHaveBeenCalled();
+        });
+
+        it('deve concluir login via TOTP, emitir trustedDevice por 30 dias e pular 2FA no próximo login', async () => {
+            const { user, secretBase32 } = await createUserWithTwoFactor();
+            vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
+            vi.spyOn(tokenProvider, 'generate').mockReturnValue('access-after-2fa');
+
+            const step1 = await authenticationService.loginUser({ email: user.email, password: 'any-password', rememberMe: true }, IP, USER_AGENT);
+            if (!step1.requiresTwoFactor) throw new Error('Esperava challenge 2FA');
+
+            const validOtp = generateValidOtp(secretBase32);
+            const step2 = await authenticationService.verifyTwoFactorLogin({ challengeToken: step1.challengeToken, code: validOtp, trustDevice: true }, IP, USER_AGENT);
+
+            expect(step2.accessToken).toBe('access-after-2fa');
+            expect(step2.trustedDeviceToken).toBeTypeOf('string');
+            expect(step2.trustedDeviceExpiresAt).toBeInstanceOf(Date);
+            expect(step2.user).not.toHaveProperty('totpSecret');
+            expect(refreshTokensRepository.items).toHaveLength(1);
+            expect(trustedDevicesRepository.items).toHaveLength(1);
+
+            // Próximo login enviando o cookie trustedDevice deve pular o 2FA direto
+            const nextLogin = await authenticationService.loginUser({ email: user.email, password: 'any-password' }, IP, USER_AGENT, step2.trustedDeviceToken);
+            expect(nextLogin.requiresTwoFactor).toBe(false);
+        });
+
+        it('ANTI-REPLAY: deve rejeitar reuso do mesmo código TOTP na mesma janela de tempo', async () => {
+            const { user, secretBase32 } = await createUserWithTwoFactor();
+            vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
+            vi.spyOn(tokenProvider, 'generate').mockReturnValue('access-after-2fa');
+
+            const validOtp = generateValidOtp(secretBase32);
+
+            const login1 = await authenticationService.loginUser({ email: user.email, password: 'any-password' }, IP, USER_AGENT);
+            if (!login1.requiresTwoFactor) throw new Error('Esperava challenge 2FA');
+            await authenticationService.verifyTwoFactorLogin({ challengeToken: login1.challengeToken, code: validOtp, trustDevice: false }, IP, USER_AGENT);
+
+            // Novo login tentando reutilizar o mesmo código dentro da mesma janela de 30s
+            const login2 = await authenticationService.loginUser({ email: user.email, password: 'any-password' }, IP, USER_AGENT);
+            if (!login2.requiresTwoFactor) throw new Error('Esperava challenge 2FA');
+
+            await expect(
+                authenticationService.verifyTwoFactorLogin({ challengeToken: login2.challengeToken, code: validOtp, trustDevice: false }, IP, USER_AGENT),
+            ).rejects.toMatchObject({
+                statusCode: 400,
+                message: 'Este código já foi utilizado. Aguarde a geração de um novo código.',
+            });
+        });
+
+        it('deve permitir login com código de recuperação uma única vez e rejeitar reuso', async () => {
+            const { user } = await createUserWithTwoFactor();
+            const [recoveryCode] = totpProvider.generateBackupCodes(1);
+            await userBackupCodesRepository.replaceForUser(user.id, [totpProvider.hashBackupCode(user.id, recoveryCode)]);
+            vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
+            vi.spyOn(tokenProvider, 'generate').mockReturnValue('access-via-backup');
+
+            const step1 = await authenticationService.loginUser({ email: user.email, password: 'any-password' }, IP, USER_AGENT);
+            if (!step1.requiresTwoFactor) throw new Error('Esperava challenge 2FA');
+
+            const verified = await authenticationService.verifyTwoFactorLogin({ challengeToken: step1.challengeToken, recoveryCode, trustDevice: false }, IP, USER_AGENT);
+            expect(verified.accessToken).toBe('access-via-backup');
+
+            const step2 = await authenticationService.loginUser({ email: user.email, password: 'any-password' }, IP, USER_AGENT);
+            if (!step2.requiresTwoFactor) throw new Error('Esperava challenge 2FA');
+
+            await expect(
+                authenticationService.verifyTwoFactorLogin({ challengeToken: step2.challengeToken, recoveryCode, trustDevice: false }, IP, USER_AGENT),
+            ).rejects.toMatchObject({
+                statusCode: 400,
+                message: 'Código de recuperação inválido ou já utilizado.',
+            });
+        });
+
+        it('deve invalidar o challenge com 401 após 5 tentativas inválidas seguidas', async () => {
+            const { user } = await createUserWithTwoFactor();
+            vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
+
+            const step1 = await authenticationService.loginUser({ email: user.email, password: 'any-password' }, IP, USER_AGENT);
+            if (!step1.requiresTwoFactor) throw new Error('Esperava challenge 2FA');
+
+            for (let i = 0; i < 4; i++) {
+                await expect(
+                    authenticationService.verifyTwoFactorLogin({ challengeToken: step1.challengeToken, code: '000000', trustDevice: false }, IP, USER_AGENT),
+                ).rejects.toMatchObject({ statusCode: 400 });
+            }
+
+            await expect(
+                authenticationService.verifyTwoFactorLogin({ challengeToken: step1.challengeToken, code: '000000', trustDevice: false }, IP, USER_AGENT),
+            ).rejects.toMatchObject({
+                statusCode: 401,
+                message: 'Muitas tentativas inválidas. Faça login novamente.',
+            });
+        });
+
+        it('deve lançar 401 quando o challengeToken for inexistente ou expirado', async () => {
+            await expect(authenticationService.verifyTwoFactorLogin({ challengeToken: 'a'.repeat(64), code: '123456', trustDevice: false }, IP, USER_AGENT)).rejects.toMatchObject({
+                statusCode: 401,
+                message: 'Sessão de verificação expirada ou inválida. Faça login novamente.',
+            });
+        });
+
+        it('CONCORRÊNCIA: deve bloquear rajada paralela acima de 5 tentativas no mesmo challengeToken', async () => {
+            const { user } = await createUserWithTwoFactor();
+            vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
+
+            const step1 = await authenticationService.loginUser({ email: user.email, password: 'any-password' }, IP, USER_AGENT);
+            if (!step1.requiresTwoFactor) throw new Error('Esperava challenge 2FA');
+
+            const results = await Promise.allSettled(
+                Array.from({ length: 10 }, () =>
+                    authenticationService.verifyTwoFactorLogin({ challengeToken: step1.challengeToken, code: '000000', trustDevice: false }, IP, USER_AGENT),
+                ),
+            );
+
+            const rejectedStatuses = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected').map((r) => r.reason.statusCode);
+            expect(rejectedStatuses).toHaveLength(10);
+            expect(rejectedStatuses.filter((s) => s === 400)).toHaveLength(4);
+            expect(rejectedStatuses.filter((s) => s === 401)).toHaveLength(6);
+            // Apenas as 5 primeiras tentativas puderam ser avaliadas e registradas em login_attempts
+            expect(loginAttemptsRepository.items).toHaveLength(5);
+        });
+
+        it('CONCORRÊNCIA: deve emitir apenas 1 sessão se duas requisições paralelas enviarem o mesmo código TOTP válido', async () => {
+            const { user, secretBase32 } = await createUserWithTwoFactor();
+            vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
+            vi.spyOn(tokenProvider, 'generate').mockReturnValue('access-after-2fa');
+
+            const step1 = await authenticationService.loginUser({ email: user.email, password: 'any-password' }, IP, USER_AGENT);
+            if (!step1.requiresTwoFactor) throw new Error('Esperava challenge 2FA');
+
+            const validOtp = generateValidOtp(secretBase32);
+            const results = await Promise.allSettled([
+                authenticationService.verifyTwoFactorLogin({ challengeToken: step1.challengeToken, code: validOtp, trustDevice: true }, IP, USER_AGENT),
+                authenticationService.verifyTwoFactorLogin({ challengeToken: step1.challengeToken, code: validOtp, trustDevice: true }, IP, USER_AGENT),
+            ]);
+
+            const fulfilled = results.filter((r) => r.status === 'fulfilled');
+            const rejected = results.filter((r) => r.status === 'rejected');
+
+            expect(fulfilled).toHaveLength(1);
+            expect(rejected).toHaveLength(1);
+            expect(refreshTokensRepository.items).toHaveLength(1);
+            expect(trustedDevicesRepository.items).toHaveLength(1);
+        });
+    });
+
+    describe('[method]: #refresh', () => {
         it('deve lançar 401 quando o token bruto está vazio', async () => {
             await expect(authenticationService.refresh('', IP, USER_AGENT)).rejects.toMatchObject({
                 message: 'Refresh token não encontrado.',
@@ -334,7 +578,6 @@ describe('loginUser', () => {
             const hashedToken = hashToken(rawToken);
             await refreshTokensRepository.create('user-1', hashedToken, expDate, IP, null, null, null, null, null);
 
-            // Simulamos a revogação muito além do GRACE_PERIOD_SECONDS (ex: 30 segundos atrás)
             const thirtySecondsAgo = new Date(now.getTime() - 30 * 1000);
             refreshTokensRepository.items[0].revokedAt = thirtySecondsAgo;
 
@@ -360,7 +603,6 @@ describe('loginUser', () => {
             const hashedToken = hashToken(rawToken);
             await refreshTokensRepository.create('user-1', hashedToken, expDate, IP, null, null, null, null, null);
 
-            // Simulamos a revogação DENTRO do Grace Period (ex: 5 segundos atrás)
             const fiveSecondsAgo = new Date(now.getTime() - 5 * 1000);
             refreshTokensRepository.items[0].revokedAt = fiveSecondsAgo;
 
@@ -383,7 +625,6 @@ describe('loginUser', () => {
             const hashedToken = hashToken(rawToken);
             await refreshTokensRepository.create('user-1', hashedToken, expDate, IP, null, null, null, null, null);
 
-            // Simulamos a revogação DENTRO do limite do Grace Period
             const fiveSecondsAgo = new Date(now.getTime() - env.GRACE_PERIOD_SECONDS * 1000);
             refreshTokensRepository.items[0].revokedAt = fiveSecondsAgo;
 
@@ -467,14 +708,11 @@ describe('loginUser', () => {
             await refreshTokensRepository.create('user-1', hashToken(rawToken), new Date(Date.now() + 60_000), IP, null, null, null, null, null);
             vi.spyOn(tokenProvider, 'generate').mockReturnValue('access-token-rt2');
 
-            // 1. Primeira rotação gera RT2 e popula o grace cache
             await authenticationService.refresh(rawToken, IP, USER_AGENT);
             const replacementToken = refreshTokensRepository.items[1];
 
-            // 2. Simula encerramento da sessão substituta (RT2) logo em seguida
             await refreshTokensRepository.revokeToken(replacementToken.id, undefined, true);
 
-            // 3. Replay de RT1 dentro dos 20s não pode ressuscitar RT2
             await expect(authenticationService.refresh(rawToken, IP, USER_AGENT)).rejects.toMatchObject({
                 statusCode: 401,
                 message: 'Sessão revogada. Faça login novamente.',
@@ -490,12 +728,10 @@ describe('loginUser', () => {
 
             const [res1, res2] = await Promise.all([authenticationService.refresh(rawToken, IP, USER_AGENT), authenticationService.refresh(rawToken, IP, USER_AGENT)]);
 
-            // Ambas devolvem exatamente o mesmo par de tokens (browser sempre recupera o cookie)
             expect(res1.refreshToken).toBeTypeOf('string');
             expect(res2.refreshToken).toBe(res1.refreshToken);
             expect(res2.accessToken).toBe(res1.accessToken);
 
-            // No banco: RT1 revogado, apenas RT2 ativo (zero tokens órfãos)
             const activeTokens = refreshTokensRepository.items.filter((t) => t.revokedAt === null);
             expect(activeTokens).toHaveLength(1);
             expect(refreshTokensRepository.items).toHaveLength(2);
@@ -523,7 +759,6 @@ describe('loginUser', () => {
             expect(tokenProvider.generatePasswordResetToken).toHaveBeenCalledWith(createdUser.id, createdUser.passwordHash, createdUser.lastLoginAt);
         });
 
-        // Cuidado com esse teste caso você mude a forma de mostrar esse token
         it('deve logar o token no console apenas em ambiente de desenvolvimento', async () => {
             const createdUser = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
 
@@ -579,7 +814,7 @@ describe('loginUser', () => {
             expect(tokenProvider.verifyPasswordResetToken).toHaveBeenCalledWith('reset-token', 'any-password', createdUser.lastLoginAt);
         });
 
-        it('deve atualizar a senha e revogar todas as sessões e refresh tokens do usuário com sucesso', async () => {
+        it('deve atualizar a senha e revogar todas as sessões, refresh tokens e dispositivos confiáveis do usuário com sucesso', async () => {
             const createdUser = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
             await usersRepository.updateLastLogin(createdUser.id, new Date('2026-02-01T00:00:00.000Z'));
 
@@ -590,6 +825,7 @@ describe('loginUser', () => {
             const spyUpdatePassword = vi.spyOn(usersRepository, 'updatePassword');
             const spyRevokeAccess = vi.spyOn(userSessionsRevocationProvider, 'revokeAllTokens');
             const spyRevokeRefresh = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
+            const spyRevokeTrustedDevices = vi.spyOn(trustedDevicesRepository, 'revokeAllByUser');
 
             await authenticationService.resetPassword('reset-token', 'NewPass@123');
 
@@ -597,6 +833,7 @@ describe('loginUser', () => {
             expect(spyUpdatePassword).toHaveBeenCalledWith(createdUser.id, 'new-hashed-password', createdUser.isEmailConfirmed);
             expect(spyRevokeAccess).toHaveBeenCalledWith(createdUser.id);
             expect(spyRevokeRefresh).toHaveBeenCalledWith(createdUser.id);
+            expect(spyRevokeTrustedDevices).toHaveBeenCalledWith(createdUser.id);
         });
     });
 
@@ -648,36 +885,29 @@ describe('loginUser', () => {
         });
 
         it('deve atualizar a senha sem forçar isEmailConfirmed, revogar sessões antigas e retornar o usuário atualizado com novo access token', async () => {
-            // 1. Criamos o usuário real no banco em memória
             const createdUser = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
 
-            // 2. Setup dos Provedores Externos (Usando o spyOn na própria declaração)
             vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
             const spyHashProvider = vi.spyOn(hashProvider, 'hash').mockResolvedValue('new-hashed-password');
             const spyTokenProvider = vi.spyOn(tokenProvider, 'generate').mockReturnValue('new-access-token-after-change');
 
-            // 3. Setup dos Espiões de Banco
             const spyUsersRepository = vi.spyOn(usersRepository, 'updatePassword');
             const spyRevokeAccess = vi.spyOn(userSessionsRevocationProvider, 'revokeAllTokens');
             const spyRevokeRefresh = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
 
-            // 4. Execução
             const currentRawToken = 'refresh-token-atual';
             const result = await authenticationService.changeAuthenticatedUserPassword(createdUser.id, 'NewPass@123', currentRawToken, 'correct-old-password');
 
-            // 5. Asserções de Fluxo e Banco
             expect(spyHashProvider).toHaveBeenCalledWith('NewPass@123');
             expect(spyUsersRepository).toHaveBeenCalledWith(createdUser.id, 'new-hashed-password');
             expect(spyTokenProvider).toHaveBeenCalledWith(createdUser.id);
 
-            // Verifica se matou as sessões de segurança, preservando apenas a atual (passando o hash na exceção)
             expect(spyRevokeAccess).toHaveBeenCalledWith(createdUser.id);
             expect(spyRevokeRefresh).toHaveBeenCalledWith(createdUser.id, expect.any(String));
 
-            // 6. Asserções de Retorno
             expect(result.accessToken).toBe('new-access-token-after-change');
             expect(result.user.id).toBe(createdUser.id);
-            expect(result.user).not.toHaveProperty('passwordHash'); // Garante que a senha nova não vazou no retorno
+            expect(result.user).not.toHaveProperty('passwordHash');
         });
     });
 
@@ -698,7 +928,6 @@ describe('loginUser', () => {
         });
 
         it('deve lançar 401 quando o token não é encontrado', async () => {
-            // Não precisamos mockar! O banco em memória já está vazio, então ele não vai achar naturalmente.
             await expect(authenticationService.revokeByRawToken('raw-token-fake')).rejects.toMatchObject({
                 message: 'Refresh token não encontrado.',
                 statusCode: 401,
@@ -706,18 +935,16 @@ describe('loginUser', () => {
         });
 
         it('deve revogar o token normalmente quando ele ainda está ativo (fluxo padrão de logout)', async () => {
-            // 1. Criamos o token real no banco em memória
             const rawToken = 'raw-token-123';
             const hashedToken = hashToken(rawToken);
             const tokenId = await refreshTokensRepository.create('user-1', hashedToken, new Date(), IP, null, null, null, null, null);
 
-            // 2. Criamos os espiões com os nomes corretos
             const spyRevokeToken = vi.spyOn(refreshTokensRepository, 'revokeToken');
             const spyRevokeAllTokensByUser = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
 
             await authenticationService.revokeByRawToken(rawToken);
 
-            expect(spyRevokeToken).toHaveBeenCalledWith(tokenId, undefined, true); // Passamos o ID real retornado pela criação
+            expect(spyRevokeToken).toHaveBeenCalledWith(tokenId, undefined, true);
             expect(spyRevokeAllTokensByUser).not.toHaveBeenCalled();
         });
 
@@ -726,7 +953,6 @@ describe('loginUser', () => {
             vi.useFakeTimers();
             vi.setSystemTime(now);
 
-            // 1. Criamos o token e adulteramos a data de revogação direto no banco em memória (5s atrás)
             const rawToken = 'raw-token-123';
             const hashedToken = hashToken(rawToken);
             await refreshTokensRepository.create('user-1', hashedToken, new Date(now.getTime() + 100000), IP, null, null, null, null, null);
@@ -735,7 +961,6 @@ describe('loginUser', () => {
             const spyRevokeToken = vi.spyOn(refreshTokensRepository, 'revokeToken');
             const spyRevokeAllTokensByUser = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
 
-            // Deve passar silenciosamente
             await expect(authenticationService.revokeByRawToken(rawToken)).resolves.toBeUndefined();
 
             expect(spyRevokeToken).not.toHaveBeenCalled();
@@ -751,7 +976,6 @@ describe('loginUser', () => {
             const hashedToken = hashToken(rawToken);
             await refreshTokensRepository.create('user-1', hashedToken, new Date(now.getTime() + 100000), IP, null, null, null, null, null);
 
-            // Extremo do limite do Grace Period
             refreshTokensRepository.items[0].revokedAt = new Date(now.getTime() - env.GRACE_PERIOD_SECONDS * 1000);
 
             const spyRevokeToken = vi.spyOn(refreshTokensRepository, 'revokeToken');
@@ -772,16 +996,13 @@ describe('loginUser', () => {
             const hashedToken = hashToken(rawToken);
             await refreshTokensRepository.create('user-stolen', hashedToken, new Date(now.getTime() + 100000), IP, null, null, null, null, null);
 
-            // Mais de 20s atrás (excedeu o grace period)
             refreshTokensRepository.items[0].revokedAt = new Date(now.getTime() - (env.GRACE_PERIOD_SECONDS + 1) * 1000);
 
             const spyRevokeToken = vi.spyOn(refreshTokensRepository, 'revokeToken');
             const spyRevokeAllTokensByUser = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
-
-            // ATENÇÃO AQUI: O revokeAllTokens global de acesso é do Provider, não do repositório
             const spyRevokeAllAccessTokens = vi.spyOn(userSessionsRevocationProvider, 'revokeAllTokens');
+            const spyRevokeTrustedDevices = vi.spyOn(trustedDevicesRepository, 'revokeAllByUser');
 
-            // ATENÇÃO AQUI: Expect no método do Service
             await expect(authenticationService.revokeByRawToken(rawToken)).rejects.toMatchObject({
                 message: 'Refresh token inválido ou já utilizado.',
                 statusCode: 401,
@@ -789,7 +1010,23 @@ describe('loginUser', () => {
 
             expect(spyRevokeAllTokensByUser).toHaveBeenCalledWith('user-stolen');
             expect(spyRevokeAllAccessTokens).toHaveBeenCalledWith('user-stolen');
+            expect(spyRevokeTrustedDevices).toHaveBeenCalledWith('user-stolen');
             expect(spyRevokeToken).not.toHaveBeenCalled();
+        });
+
+        it('GRACE PERIOD: deve revogar também a sessão substituta (RT2) e limpar o cache ao fazer logout com RT1 recém-rotacionado', async () => {
+            const rawToken = 'raw-token-rt1-logout';
+            await refreshTokensRepository.create('user-1', hashToken(rawToken), new Date(Date.now() + 60_000), IP, null, null, null, null, null);
+            vi.spyOn(tokenProvider, 'generate').mockReturnValue('access-token-rt2');
+
+            await authenticationService.refresh(rawToken, IP, USER_AGENT);
+            const replacementSession = refreshTokensRepository.items[1];
+
+            await authenticationService.revokeByRawToken(rawToken, 'user-1');
+
+            expect(replacementSession.revokedAt).not.toBeNull();
+            expect(userSessionsRevocationProvider.revokeSession).toHaveBeenCalledWith(replacementSession.id);
+            expect(refreshGraceCacheProvider.del).toHaveBeenCalledWith(hashToken(rawToken));
         });
     });
 
@@ -801,36 +1038,42 @@ describe('loginUser', () => {
             expect(spyRevokeAllAccessTokens).toHaveBeenCalledWith('user-1');
         });
 
-        it('deve manter apenas a sessão atual viva quando keepCurrentSession=true e currentRefreshToken é informado', async () => {
+        it('deve manter apenas a sessão e o trustedDevice atuais vivos quando keepCurrentSession=true e os tokens são informados', async () => {
             const spyTokenProvider = vi.spyOn(tokenProvider, 'generate').mockReturnValue('preserved-session-token');
             const spyRefreshTokenRepository = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
+            const spyRevokeTrustedDevices = vi.spyOn(trustedDevicesRepository, 'revokeAllByUser');
 
-            const result = await authenticationService.revokeSessionsService('user-1', true, 'current-raw-refresh-token');
+            const result = await authenticationService.revokeSessionsService('user-1', true, 'current-raw-refresh-token', 'current-trusted-device');
 
-            expect(spyRefreshTokenRepository).toHaveBeenCalledWith('user-1', expect.any(String));
+            expect(spyRefreshTokenRepository).toHaveBeenCalledWith('user-1', hashToken('current-raw-refresh-token'));
+            expect(spyRevokeTrustedDevices).toHaveBeenCalledWith('user-1', hashToken('current-trusted-device'));
             expect(spyTokenProvider).toHaveBeenCalledWith('user-1');
             expect(result).toEqual({ accessToken: 'preserved-session-token' });
         });
 
         it('deve cair no logout global quando keepCurrentSession=true mas currentRefreshToken não é informado', async () => {
             const spyRefreshTokenRepository = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
+            const spyRevokeTrustedDevices = vi.spyOn(trustedDevicesRepository, 'revokeAllByUser');
             const spyTokenProvider = vi.spyOn(tokenProvider, 'generate');
 
             const result = await authenticationService.revokeSessionsService('user-1', true, undefined);
 
             expect(spyRefreshTokenRepository).toHaveBeenCalledWith('user-1');
+            expect(spyRevokeTrustedDevices).toHaveBeenCalledWith('user-1');
             expect(spyTokenProvider).not.toHaveBeenCalledWith('user-1', expect.any(String));
             expect(tokenProvider.generate).not.toHaveBeenCalled();
             expect(result).toEqual({ accessToken: null });
         });
 
-        it('deve destruir todos os refresh tokens quando keepCurrentSession=false, mesmo se currentRefreshToken for informado', async () => {
+        it('deve destruir todos os refresh tokens e dispositivos confiáveis quando keepCurrentSession=false, mesmo se currentRefreshToken for informado', async () => {
             const spyRefreshTokenRepository = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
+            const spyRevokeTrustedDevices = vi.spyOn(trustedDevicesRepository, 'revokeAllByUser');
             const spyTokenProvider = vi.spyOn(tokenProvider, 'generate');
 
             const result = await authenticationService.revokeSessionsService('user-1', false, 'some-refresh-token');
 
             expect(spyRefreshTokenRepository).toHaveBeenCalledWith('user-1');
+            expect(spyRevokeTrustedDevices).toHaveBeenCalledWith('user-1');
             expect(spyTokenProvider).not.toHaveBeenCalledWith('user-1', expect.any(String));
             expect(tokenProvider.generate).not.toHaveBeenCalled();
             expect(result).toEqual({ accessToken: null });
@@ -867,7 +1110,6 @@ describe('loginUser', () => {
             expect(revokedRecord?.revokedAt).not.toBeNull();
             expect(spyRevokeSession).toHaveBeenCalledWith(sessionId);
 
-            // Mesmo tentando dar refresh imediatamente (dentro dos 20s), o dispositivo encerrado é barrado com 401
             await expect(authenticationService.refresh(rawTarget, IP, USER_AGENT)).rejects.toMatchObject({
                 statusCode: 401,
             });

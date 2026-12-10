@@ -1,13 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { AppError } from '@/common/exceptions/AppError';
 import { logger } from '@/common/utils/logger';
+import { TRUSTED_DEVICE_COOKIE_NAME } from '@/common/utils/set-trusted-device-cookie';
 import { env } from '@/env';
 import { Request, Response } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthenticationController } from '../authentication.controller';
 import { AuthenticationService } from '../authentication.service';
 
-// Mockamos o logger para podermos espionar se os erros silenciosos estão sendo registrados
 vi.mock('@/common/utils/logger', () => ({
     logger: {
         warn: vi.fn(),
@@ -26,6 +26,7 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
     beforeEach(() => {
         mockAuthService = {
             loginUser: vi.fn(),
+            verifyTwoFactorLogin: vi.fn(),
             refresh: vi.fn(),
             revokeByRawToken: vi.fn(),
             createResetPassword: vi.fn(),
@@ -55,12 +56,14 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
     });
 
     describe('[method]: #loginUser', () => {
-        it('deve extrair e-mail e senha do body, ip e user-agent da request e repassar ao service', async () => {
+        it('deve extrair e-mail, senha, ip, user-agent e cookie trustedDevice da request e repassar ao service', async () => {
             mockReq.body = { email: 'john@example.com', password: '123' };
             mockReq.headers = { 'user-agent': 'Mozilla/5.0' };
+            mockReq.cookies = { [TRUSTED_DEVICE_COOKIE_NAME]: 'trusted-cookie-value' };
 
             const fakeExpiresAt = new Date();
             mockAuthService.loginUser.mockResolvedValue({
+                requiresTwoFactor: false,
                 user: { id: 'user-123', email: 'john@example.com' },
                 accessToken: 'access-token',
                 refreshToken: 'refresh-token',
@@ -69,7 +72,12 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
 
             await authenticationController.loginUser(mockReq as Request, mockRes as Response);
 
-            expect(mockAuthService.loginUser).toHaveBeenCalledWith({ email: 'john@example.com', password: '123', rememberMe: undefined }, '192.168.0.1', 'Mozilla/5.0');
+            expect(mockAuthService.loginUser).toHaveBeenCalledWith(
+                { email: 'john@example.com', password: '123', rememberMe: undefined },
+                '192.168.0.1',
+                'Mozilla/5.0',
+                'trusted-cookie-value',
+            );
             expect(mockRes.cookie).toHaveBeenCalledWith('refreshToken', 'refresh-token', expect.objectContaining({ expires: fakeExpiresAt }));
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith({
@@ -78,10 +86,29 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
             });
         });
 
+        it('deve retornar requiresTwoFactor e challengeToken sem emitir cookie quando 2FA for exigido', async () => {
+            mockReq.body = { email: 'john@example.com', password: '123', rememberMe: true };
+
+            mockAuthService.loginUser.mockResolvedValue({
+                requiresTwoFactor: true,
+                challengeToken: 'challenge-token-abc',
+            });
+
+            await authenticationController.loginUser(mockReq as Request, mockRes as Response);
+
+            expect(mockRes.cookie).not.toHaveBeenCalled();
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith({
+                requiresTwoFactor: true,
+                challengeToken: 'challenge-token-abc',
+            });
+        });
+
         it('deve emitir session cookie (sem expires) quando rememberMe for false (isPersistent = false)', async () => {
             mockReq.body = { email: 'john@example.com', password: '123', rememberMe: false };
 
             mockAuthService.loginUser.mockResolvedValue({
+                requiresTwoFactor: false,
                 user: { id: 'user-123', email: 'john@example.com' },
                 accessToken: 'access-token',
                 refreshToken: 'ephemeral-token',
@@ -91,24 +118,20 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
 
             await authenticationController.loginUser(mockReq as Request, mockRes as Response);
 
-            expect(mockAuthService.loginUser).toHaveBeenCalledWith(
-                { email: 'john@example.com', password: '123', rememberMe: false },
-                '192.168.0.1',
-                'unknown',
-            );
+            expect(mockAuthService.loginUser).toHaveBeenCalledWith({ email: 'john@example.com', password: '123', rememberMe: false }, '192.168.0.1', 'unknown', undefined);
             const cookieOptions = (mockRes.cookie as ReturnType<typeof vi.fn>).mock.calls[0][2];
             expect(cookieOptions).not.toHaveProperty('expires');
         });
 
         it('deve usar fallbacks (0.0.0.0 e unknown) quando ip e user-agent não estiverem disponíveis na request', async () => {
-            // 💡 Recriamos o mockReq omitindo propositalmente o "ip" e o "user-agent"
             mockReq = {
                 body: { email: 'john@example.com', password: '123' },
-                headers: {}, // Sem user-agent
-                socket: {} as any, // Sem remoteAddress
+                headers: {},
+                socket: {} as any,
             };
 
             mockAuthService.loginUser.mockResolvedValue({
+                requiresTwoFactor: false,
                 user: {},
                 accessToken: 'access-token',
                 refreshToken: 'refresh-token',
@@ -117,14 +140,89 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
 
             await authenticationController.loginUser(mockReq as Request, mockRes as Response);
 
-            // O Controller deve injetar os fallbacks antes de chamar o Service
-            expect(mockAuthService.loginUser).toHaveBeenCalledWith(expect.anything(), '0.0.0.0', 'unknown');
+            expect(mockAuthService.loginUser).toHaveBeenCalledWith(expect.anything(), '0.0.0.0', 'unknown', undefined);
+        });
+    });
+
+    describe('[method]: #verifyTwoFactorLogin', () => {
+        it('deve concluir login 2FA, emitir cookie refreshToken e retornar user e accessToken sem trustedDevice', async () => {
+            mockReq.body = { challengeToken: 'challenge-123', code: '123456', trustDevice: false };
+            mockReq.headers = { 'user-agent': 'Mozilla/5.0' };
+
+            const fakeExpiresAt = new Date();
+            mockAuthService.verifyTwoFactorLogin.mockResolvedValue({
+                user: { id: 'user-123', email: 'john@example.com' },
+                accessToken: 'access-after-2fa',
+                refreshToken: 'refresh-after-2fa',
+                refreshTokenExpiresAt: fakeExpiresAt,
+                isPersistent: true,
+            });
+
+            await authenticationController.verifyTwoFactorLogin(mockReq as Request, mockRes as Response);
+
+            expect(mockAuthService.verifyTwoFactorLogin).toHaveBeenCalledWith(mockReq.body, '192.168.0.1', 'Mozilla/5.0');
+            expect(mockRes.cookie).toHaveBeenCalledTimes(1);
+            expect(mockRes.cookie).toHaveBeenCalledWith('refreshToken', 'refresh-after-2fa', expect.objectContaining({ expires: fakeExpiresAt }));
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith({
+                user: { id: 'user-123', email: 'john@example.com' },
+                accessToken: 'access-after-2fa',
+            });
+        });
+
+        it('deve emitir também o cookie trustedDevice quando trustDevice for confirmado pelo service', async () => {
+            mockReq.body = { challengeToken: 'challenge-123', code: '123456', trustDevice: true };
+
+            const refreshExp = new Date('2026-12-20T00:00:00.000Z');
+            const trustedExp = new Date('2027-01-10T00:00:00.000Z');
+            mockAuthService.verifyTwoFactorLogin.mockResolvedValue({
+                user: { id: 'user-123', email: 'john@example.com' },
+                accessToken: 'access-after-2fa',
+                refreshToken: 'refresh-after-2fa',
+                refreshTokenExpiresAt: refreshExp,
+                isPersistent: true,
+                trustedDeviceToken: 'trusted-raw-token',
+                trustedDeviceExpiresAt: trustedExp,
+            });
+
+            await authenticationController.verifyTwoFactorLogin(mockReq as Request, mockRes as Response);
+
+            expect(mockRes.cookie).toHaveBeenCalledTimes(2);
+            expect(mockRes.cookie).toHaveBeenCalledWith('refreshToken', 'refresh-after-2fa', expect.objectContaining({ expires: refreshExp }));
+            expect(mockRes.cookie).toHaveBeenCalledWith(
+                TRUSTED_DEVICE_COOKIE_NAME,
+                'trusted-raw-token',
+                expect.objectContaining({
+                    httpOnly: true,
+                    sameSite: env.COOKIE_SAME_SITE,
+                    path: env.AUTH_ROUTE_PREFIX,
+                    expires: trustedExp,
+                }),
+            );
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+        });
+
+        it('deve emitir session cookie para refreshToken quando isPersistent for false', async () => {
+            mockReq.body = { challengeToken: 'challenge-123', code: '123456', trustDevice: false };
+
+            mockAuthService.verifyTwoFactorLogin.mockResolvedValue({
+                user: { id: 'user-123' },
+                accessToken: 'access-ephemeral',
+                refreshToken: 'refresh-ephemeral',
+                refreshTokenExpiresAt: new Date(),
+                isPersistent: false,
+            });
+
+            await authenticationController.verifyTwoFactorLogin(mockReq as Request, mockRes as Response);
+
+            const cookieOptions = (mockRes.cookie as ReturnType<typeof vi.fn>).mock.calls[0][2];
+            expect(cookieOptions).not.toHaveProperty('expires');
         });
     });
 
     describe('[method]: #refreshToken', () => {
         it('deve lançar AppError 401 se o cookie de refreshToken não for enviado', async () => {
-            mockReq.cookies = {}; // Vazio
+            mockReq.cookies = {};
 
             await expect(authenticationController.refreshToken(mockReq as Request, mockRes as Response)).rejects.toMatchObject({
                 statusCode: 401,
@@ -172,13 +270,12 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
 
             mockAuthService.refresh.mockResolvedValue({
                 accessToken: 'new-access-token',
-                refreshToken: null, // Indicativo de Grace Period
+                refreshToken: null,
                 expiresAt: null,
             });
 
             await authenticationController.refreshToken(mockReq as Request, mockRes as Response);
 
-            // Confirma que não tentou sobrescrever o cookie do cliente
             expect(mockRes.cookie).not.toHaveBeenCalled();
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith({ accessToken: 'new-access-token' });
@@ -262,9 +359,9 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
     });
 
     describe('[method]: #changeAuthenticatedUserPassword', () => {
-        it('deve extrair userId e refreshToken e passar as senhas para alteração', async () => {
+        it('deve extrair userId, refreshToken e trustedDevice e passar as senhas para alteração', async () => {
             mockReq.user = { id: 'user-777' };
-            mockReq.cookies = { refreshToken: 'current-session-token' };
+            mockReq.cookies = { refreshToken: 'current-session-token', [TRUSTED_DEVICE_COOKIE_NAME]: 'current-trusted-cookie' };
             mockReq.body = { oldPassword: 'OldPass@123', newPassword: 'NewPass@123' };
 
             const fakeResponse = { user: { id: 'user-777' }, accessToken: 'new-access' };
@@ -272,14 +369,20 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
 
             await authenticationController.changeAuthenticatedUserPassword(mockReq as Request, mockRes as Response);
 
-            expect(mockAuthService.changeAuthenticatedUserPassword).toHaveBeenCalledWith('user-777', 'NewPass@123', 'current-session-token', 'OldPass@123');
+            expect(mockAuthService.changeAuthenticatedUserPassword).toHaveBeenCalledWith(
+                'user-777',
+                'NewPass@123',
+                'current-session-token',
+                'OldPass@123',
+                'current-trusted-cookie',
+            );
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith(fakeResponse);
         });
     });
 
     describe('[method]: #revokeAllUserTokens', () => {
-        it('deve limpar os cookies e informar logout global se accessToken retornar nulo', async () => {
+        it('deve limpar os cookies refreshToken e trustedDevice e informar logout global se accessToken retornar nulo', async () => {
             mockReq.user = { id: 'user-888' };
             mockReq.body = { keepCurrentSession: false };
 
@@ -287,8 +390,14 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
 
             await authenticationController.revokeAllUserTokens(mockReq as Request, mockRes as Response);
 
-            expect(mockAuthService.revokeSessionsService).toHaveBeenCalledWith('user-888', false, undefined);
+            expect(mockAuthService.revokeSessionsService).toHaveBeenCalledWith('user-888', false, undefined, undefined);
             expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', {
+                httpOnly: true,
+                secure: env.NODE_ENV === 'production',
+                sameSite: 'strict',
+                path: env.AUTH_ROUTE_PREFIX,
+            });
+            expect(mockRes.clearCookie).toHaveBeenCalledWith(TRUSTED_DEVICE_COOKIE_NAME, {
                 httpOnly: true,
                 secure: env.NODE_ENV === 'production',
                 sameSite: 'strict',
@@ -300,14 +409,14 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
         it('deve preservar os cookies e devolver novo acesso se keepCurrentSession for verdadeiro', async () => {
             mockReq.user = { id: 'user-888' };
             mockReq.body = { keepCurrentSession: true };
-            mockReq.cookies = { refreshToken: 'my-current-token' };
+            mockReq.cookies = { refreshToken: 'my-current-token', [TRUSTED_DEVICE_COOKIE_NAME]: 'my-trusted-token' };
 
             mockAuthService.revokeSessionsService.mockResolvedValue({ accessToken: 'new-access-token' });
 
             await authenticationController.revokeAllUserTokens(mockReq as Request, mockRes as Response);
 
-            expect(mockAuthService.revokeSessionsService).toHaveBeenCalledWith('user-888', true, 'my-current-token');
-            expect(mockRes.clearCookie).not.toHaveBeenCalled(); // Não deslogou do dispositivo atual
+            expect(mockAuthService.revokeSessionsService).toHaveBeenCalledWith('user-888', true, 'my-current-token', 'my-trusted-token');
+            expect(mockRes.clearCookie).not.toHaveBeenCalled();
             expect(mockRes.json).toHaveBeenCalledWith({
                 message: 'Todos os outros dispositivos foram desconectados. Sua sessão atual foi mantida.',
                 accessToken: 'new-access-token',
