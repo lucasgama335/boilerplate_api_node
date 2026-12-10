@@ -21,6 +21,20 @@ describe('[UNIT TEST]: Módulo de Autenticação - Schemas', () => {
             expect(result.success).toBe(true);
             if (result.success) {
                 expect(result.data.email).toBe('john.doe@example.com');
+                expect(result.data.rememberMe).toBe(true);
+            }
+        });
+
+        it('deve aceitar rememberMe: false quando informado explicitamente', () => {
+            const result = authenticateUserSchema.safeParse({
+                email: 'john.doe@example.com',
+                password: 'password123',
+                rememberMe: false,
+            });
+
+            expect(result.success).toBe(true);
+            if (result.success) {
+                expect(result.data.rememberMe).toBe(false);
             }
         });
 

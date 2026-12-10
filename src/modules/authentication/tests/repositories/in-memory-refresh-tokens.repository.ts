@@ -23,12 +23,14 @@ export class InMemoryRefreshTokensRepository implements IRefreshTokensRepository
         os: string | null,
         deviceType: string | null,
         _db?: TransactionClient,
+        isPersistent = true,
     ): Promise<string> {
         const newToken: RefreshToken = {
             id: `rt-${Math.random().toString(36).substring(2, 9)}`,
             userId,
             hashedToken,
             expiresAt,
+            isPersistent,
             revokedAt: null,
             ipAddress,
             city,

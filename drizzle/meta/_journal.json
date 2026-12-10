@@ -169,6 +169,13 @@
       "when": 1796846105051,
       "tag": "0023_short_leopardon",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796866484947,
+      "tag": "0024_free_wendigo",
+      "breakpoints": true
     }
   ]
 }

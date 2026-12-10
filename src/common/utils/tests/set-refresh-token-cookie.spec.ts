@@ -23,6 +23,23 @@ describe('[UNIT TEST]: Util - Set Refresh Token Cookie', () => {
         });
     });
 
+    it('deve criar um session cookie (sem propriedade expires) quando expiresAt não for informado (rememberMe = false)', () => {
+        const mockRes = {
+            cookie: vi.fn(),
+        } as unknown as Response;
+
+        setRefreshTokenCookie(mockRes, 'ephemeral-refresh-token');
+
+        expect(mockRes.cookie).toHaveBeenCalledWith('refreshToken', 'ephemeral-refresh-token', {
+            httpOnly: true,
+            secure: env.NODE_ENV === 'production' || env.COOKIE_SAME_SITE === 'none',
+            sameSite: env.COOKIE_SAME_SITE,
+            path: env.AUTH_ROUTE_PREFIX,
+        });
+        const cookieOptions = (mockRes.cookie as ReturnType<typeof vi.fn>).mock.calls[0][2];
+        expect(cookieOptions).not.toHaveProperty('expires');
+    });
+
     it('deve forçar secure: true quando COOKIE_SAME_SITE for "none" e repassar as mesmas opções no clearRefreshTokenCookie', () => {
         const originalSameSite = env.COOKIE_SAME_SITE;
         (env as { COOKIE_SAME_SITE: 'strict' | 'lax' | 'none' }).COOKIE_SAME_SITE = 'none';

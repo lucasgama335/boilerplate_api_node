@@ -38,6 +38,7 @@ export const refreshTokens = pgTable(
 
         // Controle de Rotação e Validade
         expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+        isPersistent: boolean('is_persistent').default(true).notNull(),
         revokedAt: timestamp('revoked_at', { withTimezone: true }),
 
         // Identificação

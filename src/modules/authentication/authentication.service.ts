@@ -30,12 +30,22 @@ export class AuthenticationService {
         private readonly authRateLimiter: IAuthRateLimiter,
     ) {}
 
+    private calculateRefreshTokenExpiration(isPersistent: boolean): Date {
+        const expiresAt = new Date();
+        if (isPersistent) {
+            expiresAt.setDate(expiresAt.getDate() + env.REFRESH_TOKEN_EXPIRES_AT);
+        } else {
+            expiresAt.setHours(expiresAt.getHours() + env.EPHEMERAL_REFRESH_TOKEN_EXPIRES_HOURS);
+        }
+        return expiresAt;
+    }
+
     async loginUser(
         data: AuthenticateUserDTO,
         ipAddress: string,
         userAgentString: string,
-    ): Promise<{ user: SafeUser; accessToken: string; refreshToken: string; refreshTokenExpiresAt: Date }> {
-        const { email, password } = data;
+    ): Promise<{ user: SafeUser; accessToken: string; refreshToken: string; refreshTokenExpiresAt: Date; isPersistent: boolean }> {
+        const { email, password, rememberMe = true } = data;
 
         const user = await this.userRepository.findByEmail(email);
         const location = this.geolocationProvider.lookup(ipAddress);
@@ -54,10 +64,21 @@ export class AuthenticationService {
         const accessToken = this.tokenProvider.generate(user.id);
         const rawRefreshToken = crypto.randomBytes(64).toString('hex');
         const hashedRefreshToken = hashToken(rawRefreshToken);
-        const expiresAt = new Date();
-        expiresAt.setDate(expiresAt.getDate() + env.REFRESH_TOKEN_EXPIRES_AT);
+        const expiresAt = this.calculateRefreshTokenExpiration(rememberMe);
 
-        await this.refreshTokenRepository.create(user.id, hashedRefreshToken, expiresAt, ipAddress, location.city, location.region, location.country, device.os, device.deviceType);
+        await this.refreshTokenRepository.create(
+            user.id,
+            hashedRefreshToken,
+            expiresAt,
+            ipAddress,
+            location.city,
+            location.region,
+            location.country,
+            device.os,
+            device.deviceType,
+            undefined,
+            rememberMe,
+        );
         await this.userRepository.updateLastLogin(user.id, new Date());
         await this.loginAttemptsRepository.generateAttempt('success', ipAddress, location.city, location.region, location.country, device.os, device.deviceType, email, user.id);
         await this.authRateLimiter.resetLoginLimits(ipAddress, email); // 🛡️ Reseta o rate limit de login (IP + conta)
@@ -67,10 +88,15 @@ export class AuthenticationService {
             accessToken,
             refreshToken: rawRefreshToken,
             refreshTokenExpiresAt: expiresAt,
+            isPersistent: rememberMe,
         };
     }
 
-    async refresh(rawToken: string, ipAddress: string, userAgentString: string): Promise<{ accessToken: string; refreshToken: string | null; expiresAt: Date | null }> {
+    async refresh(
+        rawToken: string,
+        ipAddress: string,
+        userAgentString: string,
+    ): Promise<{ accessToken: string; refreshToken: string | null; expiresAt: Date | null; isPersistent: boolean }> {
         if (!rawToken) throw new AppError('Refresh token não encontrado.', 401);
 
         const refreshTokenCurrentlyInUse = await this.refreshTokenRepository.findByTokenHash(hashToken(rawToken));
@@ -107,14 +133,14 @@ export class AuthenticationService {
             );
 
             const accessToken = this.tokenProvider.generate(refreshTokenCurrentlyInUse.userId);
-            return { accessToken, refreshToken: null, expiresAt: null };
+            return { accessToken, refreshToken: null, expiresAt: null, isPersistent: refreshTokenCurrentlyInUse.isPersistent };
         }
 
         // ROTAÇÃO DE TOKEN COM TRANSAÇÃO ATÔMICA
-        const { accessToken, refreshToken, expiresAt } = await this.refreshTokenRepository.transaction(async (tx) => {
+        const { accessToken, refreshToken, expiresAt, isPersistent } = await this.refreshTokenRepository.transaction(async (tx) => {
             const locationInfo = this.geolocationProvider.lookup(ipAddress);
             const deviceInfo = this.userAgentProvider.parse(userAgentString);
-            const { id: refreshTokenCurrentlyInUseId, userId } = refreshTokenCurrentlyInUse;
+            const { id: refreshTokenCurrentlyInUseId, userId, isPersistent } = refreshTokenCurrentlyInUse;
 
             // Inutiliza o refreshToken atual de forma atômica (evita race condition em requisições concorrentes)
             const revoked = await this.refreshTokenRepository.revokeToken(refreshTokenCurrentlyInUseId, tx);
@@ -122,12 +148,11 @@ export class AuthenticationService {
                 throw new AppError('Refresh token inválido ou já utilizado.', 401);
             }
 
-            // Gera os novos tokens (accessToken e refreshToken)
+            // Gera os novos tokens (accessToken e refreshToken) herdando isPersistent da sessão original
             const accessToken = this.tokenProvider.generate(userId);
             const rawRefresh = crypto.randomBytes(64).toString('hex');
             const hashedRefresh = hashToken(rawRefresh);
-            const exp = new Date();
-            exp.setDate(exp.getDate() + env.REFRESH_TOKEN_EXPIRES_AT);
+            const exp = this.calculateRefreshTokenExpiration(isPersistent);
 
             await this.refreshTokenRepository.create(
                 userId,
@@ -140,16 +165,18 @@ export class AuthenticationService {
                 deviceInfo.os,
                 deviceInfo.deviceType,
                 tx,
+                isPersistent,
             );
 
             return {
                 accessToken,
                 refreshToken: rawRefresh,
                 expiresAt: exp,
+                isPersistent,
             };
         });
 
-        return { accessToken, refreshToken, expiresAt };
+        return { accessToken, refreshToken, expiresAt, isPersistent };
     }
 
     async createResetPassword(email: string): Promise<void> {

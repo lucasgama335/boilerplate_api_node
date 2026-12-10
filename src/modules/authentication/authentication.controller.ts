@@ -8,12 +8,16 @@ export class AuthenticationController {
     constructor(private readonly authenticationService: AuthenticationService) {}
 
     loginUser = async (req: Request, res: Response): Promise<Response> => {
-        const { email, password } = req.body;
+        const { email, password, rememberMe } = req.body;
         const ipAddress = req.ip || req.socket.remoteAddress || '0.0.0.0';
         const userAgentString = req.headers['user-agent'] ?? 'unknown';
 
-        const { user, accessToken, refreshToken, refreshTokenExpiresAt } = await this.authenticationService.loginUser({ email, password }, ipAddress, userAgentString);
-        setRefreshTokenCookie(res, refreshToken, refreshTokenExpiresAt);
+        const { user, accessToken, refreshToken, refreshTokenExpiresAt, isPersistent } = await this.authenticationService.loginUser(
+            { email, password, rememberMe },
+            ipAddress,
+            userAgentString,
+        );
+        setRefreshTokenCookie(res, refreshToken, isPersistent !== false ? refreshTokenExpiresAt : undefined);
 
         return res.status(200).json({ user, accessToken });
     };
@@ -27,12 +31,12 @@ export class AuthenticationController {
         const ipAddress = req.ip || req.socket.remoteAddress || '0.0.0.0';
         const userAgentString = req.headers['user-agent'] ?? 'unknown';
 
-        const { accessToken, refreshToken, expiresAt } = await this.authenticationService.refresh(userSessionRefreshToken, ipAddress, userAgentString);
+        const { accessToken, refreshToken, expiresAt, isPersistent } = await this.authenticationService.refresh(userSessionRefreshToken, ipAddress, userAgentString);
 
         // Dentro do grace period a rotação é suprimida (newRawRefreshToken vem null) —
         // não mexemos no cookie existente, o cliente mantém o refresh token que já tinha.
         if (refreshToken && expiresAt) {
-            setRefreshTokenCookie(res, refreshToken, expiresAt);
+            setRefreshTokenCookie(res, refreshToken, isPersistent !== false ? expiresAt : undefined);
         }
 
         return res.status(200).json({ accessToken });

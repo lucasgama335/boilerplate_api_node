@@ -184,6 +184,8 @@ describe('loginUser', () => {
                 LOCATION_INFO.country,
                 DEVICE_INFO.os,
                 DEVICE_INFO.deviceType,
+                undefined,
+                true,
             );
             expect(spyUsersRepository).toHaveBeenCalledWith(createdUser.id, expect.any(Date));
             expect(spyLoginAttemptsRepository).toHaveBeenCalledWith(
@@ -227,6 +229,28 @@ describe('loginUser', () => {
             const expected = new Date(now);
             expected.setDate(expected.getDate() + env.REFRESH_TOKEN_EXPIRES_AT);
             expect(result.refreshTokenExpiresAt).toEqual(expected);
+            expect(result.isPersistent).toBe(true);
+        });
+
+        it('deve criar sessão efêmera (isPersistent = false) com expiração curta em horas quando rememberMe for false', async () => {
+            const now = new Date('2026-03-10T12:00:00.000Z');
+            vi.useFakeTimers();
+            vi.setSystemTime(now);
+
+            const createdUser = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
+            vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
+
+            const result = await authenticationService.loginUser(
+                { email: createdUser.email, password: 'any-password', rememberMe: false },
+                IP,
+                USER_AGENT,
+            );
+
+            const expected = new Date(now);
+            expected.setHours(expected.getHours() + env.EPHEMERAL_REFRESH_TOKEN_EXPIRES_HOURS);
+            expect(result.isPersistent).toBe(false);
+            expect(result.refreshTokenExpiresAt).toEqual(expected);
+            expect(refreshTokensRepository.items[0].isPersistent).toBe(false);
         });
     });
 
@@ -387,6 +411,7 @@ describe('loginUser', () => {
                 DEVICE_INFO.os,
                 DEVICE_INFO.deviceType,
                 expect.anything(),
+                true,
             );
 
             expect(result.accessToken).toBe('new-access-token');
@@ -406,6 +431,24 @@ describe('loginUser', () => {
             const expected = new Date(now);
             expected.setDate(expected.getDate() + env.REFRESH_TOKEN_EXPIRES_AT);
             expect(result.expiresAt).toEqual(expected);
+            expect(result.isPersistent).toBe(true);
+        });
+
+        it('deve herdar isPersistent = false na rotação e manter expiração curta em horas', async () => {
+            const now = new Date('2026-06-15T08:00:00.000Z');
+            vi.useFakeTimers();
+            vi.setSystemTime(now);
+
+            const expDate = new Date(now.getTime() + 1000 * 60 * 60);
+            await refreshTokensRepository.create('user-1', hashToken('ephemeral-raw-token'), expDate, IP, null, null, null, null, null, undefined, false);
+
+            const result = await authenticationService.refresh('ephemeral-raw-token', IP, USER_AGENT);
+
+            const expected = new Date(now);
+            expected.setHours(expected.getHours() + env.EPHEMERAL_REFRESH_TOKEN_EXPIRES_HOURS);
+            expect(result.isPersistent).toBe(false);
+            expect(result.expiresAt).toEqual(expected);
+            expect(refreshTokensRepository.items[1].isPersistent).toBe(false);
         });
     });
 

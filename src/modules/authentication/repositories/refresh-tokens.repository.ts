@@ -15,6 +15,7 @@ export interface IRefreshTokensRepository {
         os: string | null,
         deviceType: string | null,
         db?: TransactionClient,
+        isPersistent?: boolean,
     ): Promise<string>;
     findById(id: string): Promise<RefreshToken | null>;
     findByTokenHash(hashedToken: string): Promise<RefreshToken | null>;
@@ -39,6 +40,7 @@ export class DrizzleRefreshsTokenRepository implements IRefreshTokensRepository 
         os: string | null,
         deviceType: string | null,
         db?: TransactionClient,
+        isPersistent = true,
     ): Promise<string> {
         const executor = db || this.db;
         const [tokenRecord] = await executor
@@ -47,6 +49,7 @@ export class DrizzleRefreshsTokenRepository implements IRefreshTokensRepository 
                 userId,
                 hashedToken,
                 expiresAt,
+                isPersistent,
                 revokedAt: null,
                 ipAddress,
                 city,

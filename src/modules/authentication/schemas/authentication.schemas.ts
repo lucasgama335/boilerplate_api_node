@@ -3,6 +3,7 @@ import z from 'zod';
 export const authenticateUserSchema = z.object({
     email: z.string().trim().toLowerCase().pipe(z.email('Formato de e-mail inválido')).nonoptional(),
     password: z.string().min(1, 'A senha é obrigatória').max(128, 'A senha deve ter no máximo 128 caracteres'),
+    rememberMe: z.boolean().default(true),
 });
 
 export const forgotPasswordSchema = z.object({
@@ -62,7 +63,7 @@ export const logoutAllDevicesSchema = z.object({
 });
 
 // Gerando o tipo TypeScript a partir do Schema
-export type AuthenticateUserDTO = z.infer<typeof authenticateUserSchema>;
+export type AuthenticateUserDTO = z.input<typeof authenticateUserSchema>;
 export type ForgotPasswordDTO = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordDTO = z.infer<typeof resetPasswordSchema>;
 export type ChangePasswordUserDTO = z.infer<typeof changePasswordUserSchema>;

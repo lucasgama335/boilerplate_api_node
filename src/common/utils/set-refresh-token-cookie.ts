@@ -10,11 +10,17 @@ export function getRefreshTokenCookieOptions(): CookieOptions {
     };
 }
 
-export function setRefreshTokenCookie(res: Response, token: string, expiresAt: Date) {
-    res.cookie('refreshToken', token, {
+export function setRefreshTokenCookie(res: Response, token: string, expiresAt?: Date | null) {
+    const options: CookieOptions = {
         ...getRefreshTokenCookieOptions(),
-        expires: expiresAt,
-    });
+    };
+
+    // Quando expiresAt é omitido (rememberMe = false), o navegador trata como session cookie
+    if (expiresAt) {
+        options.expires = expiresAt;
+    }
+
+    res.cookie('refreshToken', token, options);
 }
 
 export function clearRefreshTokenCookie(res: Response) {

@@ -69,13 +69,35 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
 
             await authenticationController.loginUser(mockReq as Request, mockRes as Response);
 
-            expect(mockAuthService.loginUser).toHaveBeenCalledWith({ email: 'john@example.com', password: '123' }, '192.168.0.1', 'Mozilla/5.0');
+            expect(mockAuthService.loginUser).toHaveBeenCalledWith({ email: 'john@example.com', password: '123', rememberMe: undefined }, '192.168.0.1', 'Mozilla/5.0');
             expect(mockRes.cookie).toHaveBeenCalledWith('refreshToken', 'refresh-token', expect.objectContaining({ expires: fakeExpiresAt }));
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith({
                 user: { id: 'user-123', email: 'john@example.com' },
                 accessToken: 'access-token',
             });
+        });
+
+        it('deve emitir session cookie (sem expires) quando rememberMe for false (isPersistent = false)', async () => {
+            mockReq.body = { email: 'john@example.com', password: '123', rememberMe: false };
+
+            mockAuthService.loginUser.mockResolvedValue({
+                user: { id: 'user-123', email: 'john@example.com' },
+                accessToken: 'access-token',
+                refreshToken: 'ephemeral-token',
+                refreshTokenExpiresAt: new Date(),
+                isPersistent: false,
+            });
+
+            await authenticationController.loginUser(mockReq as Request, mockRes as Response);
+
+            expect(mockAuthService.loginUser).toHaveBeenCalledWith(
+                { email: 'john@example.com', password: '123', rememberMe: false },
+                '192.168.0.1',
+                'unknown',
+            );
+            const cookieOptions = (mockRes.cookie as ReturnType<typeof vi.fn>).mock.calls[0][2];
+            expect(cookieOptions).not.toHaveProperty('expires');
         });
 
         it('deve usar fallbacks (0.0.0.0 e unknown) quando ip e user-agent não estiverem disponíveis na request', async () => {
@@ -127,6 +149,22 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
             expect(mockRes.cookie).toHaveBeenCalledWith('refreshToken', 'new-refresh-token', expect.objectContaining({ expires: fakeExpiresAt }));
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith({ accessToken: 'new-access-token' });
+        });
+
+        it('deve preservar o session cookie (sem expires) na rotação quando isPersistent for false', async () => {
+            mockReq.cookies = { refreshToken: 'ephemeral-old-token' };
+
+            mockAuthService.refresh.mockResolvedValue({
+                accessToken: 'new-access-token',
+                refreshToken: 'ephemeral-new-token',
+                expiresAt: new Date(),
+                isPersistent: false,
+            });
+
+            await authenticationController.refreshToken(mockReq as Request, mockRes as Response);
+
+            const cookieOptions = (mockRes.cookie as ReturnType<typeof vi.fn>).mock.calls[0][2];
+            expect(cookieOptions).not.toHaveProperty('expires');
         });
 
         it('não deve mexer no cookie existente caso esteja dentro do grace period (refreshToken e expiresAt null)', async () => {
