@@ -35,7 +35,20 @@ export class PermissionsService {
         return permission;
     }
 
-    async create(data: CreatePermissionDTO): Promise<Permission> {
+    private async assertActorIsSuperAdmin(actorId?: string): Promise<void> {
+        if (!actorId) {
+            return;
+        }
+
+        const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
+        if (!actorPermissions.includes('*')) {
+            throw new AppError('Acesso negado. Apenas Super Admins podem gerenciar o catálogo de permissões.', 403);
+        }
+    }
+
+    async create(data: CreatePermissionDTO, actorId?: string): Promise<Permission> {
+        await this.assertActorIsSuperAdmin(actorId);
+
         const existing = await this.permissionsRepository.findByCode(data.code);
         if (existing) {
             throw new AppError('Já existe uma permissão vinculada a esse code.', 409);
@@ -49,7 +62,9 @@ export class PermissionsService {
         return createdPermission;
     }
 
-    async update(id: string, data: UpdatePermissionDTO): Promise<Permission> {
+    async update(id: string, data: UpdatePermissionDTO, actorId?: string): Promise<Permission> {
+        await this.assertActorIsSuperAdmin(actorId);
+
         if (Object.keys(data).length === 0) {
             throw new AppError('Nenhum campo foi enviado para atualização.', 400);
         }
@@ -94,7 +109,9 @@ export class PermissionsService {
         return updatedPermission;
     }
 
-    async delete(id: string): Promise<void> {
+    async delete(id: string, actorId?: string): Promise<void> {
+        await this.assertActorIsSuperAdmin(actorId);
+
         const permission = await this.permissionsRepository.findById(id);
         if (!permission) {
             throw new AppError('Permissão não encontrada em nossa base de dados.', 404);

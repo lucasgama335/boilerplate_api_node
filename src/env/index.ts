@@ -1,15 +1,18 @@
 import 'dotenv/config'; // Garante que o .env foi lido antes da validação
 import { z } from 'zod';
 
+const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
+    z.preprocess((val) => (val === '' ? undefined : val), schema);
+
 const envSchema = z.object({
     // Configurações do Servidor
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
     SERVER_PORT: z.coerce.number().default(3333),
-    TRUST_PROXY_HOPS: z.coerce.number().default(0),
+    TRUST_PROXY_HOPS: emptyToUndefined(z.coerce.number().int().min(0).default(0)),
     FRONTEND_URL: z.url('A URL do frontend deve ser uma URL válida'),
-    LOG_LEVEL: z.enum(['info', 'trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
-    SENTRY_DSN: z.url().optional(),
-    SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0, 'Deve ser no mínimo 0').max(1, 'Deve ser no máximo 1').optional(), // Sem valor definido, o app.ts decide o default certo por ambiente / (baixo em produção pra economizar quota, alto em dev/test pra ver tudo).
+    LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
+    SENTRY_DSN: emptyToUndefined(z.url().optional()),
+    SENTRY_TRACES_SAMPLE_RATE: emptyToUndefined(z.coerce.number().min(0, 'Deve ser no mínimo 0').max(1, 'Deve ser no máximo 1').optional()), // Sem valor definido, o app.ts decide o default certo por ambiente / (baixo em produção pra economizar quota, alto em dev/test pra ver tudo).
     AUTH_ROUTE_PREFIX: z.string({
         error: 'O prefixo das rotas de autenticação não foi definido.',
     }),

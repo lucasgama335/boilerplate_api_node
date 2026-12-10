@@ -27,7 +27,7 @@ export class DepartmentsController {
     create = async (req: Request, res: Response): Promise<Response> => {
         const data = { ...req.body, createdById: req.user.id };
 
-        const department = await this.departmentsService.create(data);
+        const department = await this.departmentsService.create(data, req.user.id);
 
         return res.status(201).json({ department });
     };
@@ -36,7 +36,7 @@ export class DepartmentsController {
         const { id } = req.params as { id: string };
         const data = { ...req.body, updatedById: req.user.id };
 
-        const department = await this.departmentsService.update(id, data);
+        const department = await this.departmentsService.update(id, data, req.user.id);
 
         return res.status(200).json({ department });
     };

@@ -25,7 +25,7 @@ export class PermissionsController {
     create = async (req: Request, res: Response): Promise<Response> => {
         const data = req.body;
 
-        const permission = await this.permissionsService.create(data);
+        const permission = await this.permissionsService.create(data, req.user?.id);
 
         return res.status(201).json({ permission });
     };
@@ -34,7 +34,7 @@ export class PermissionsController {
         const { id } = req.params as { id: string };
         const data = req.body;
 
-        const permission = await this.permissionsService.update(id, data);
+        const permission = await this.permissionsService.update(id, data, req.user?.id);
 
         return res.status(200).json({ permission });
     };
@@ -42,7 +42,7 @@ export class PermissionsController {
     delete = async (req: Request, res: Response): Promise<Response> => {
         const { id } = req.params as { id: string };
 
-        await this.permissionsService.delete(id);
+        await this.permissionsService.delete(id, req.user?.id);
 
         return res.status(200).json({});
     };

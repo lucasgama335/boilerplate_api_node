@@ -1,4 +1,4 @@
-import { authMiddleware, authorize } from '@/common/composition-root';
+import { authMiddleware, authorize, emailConfirmationMiddleware } from '@/common/composition-root';
 import { validateDataMiddleware } from '@/common/http/middlewares/validate-data-middleware';
 import { validateParamsMiddleware } from '@/common/http/middlewares/validate-params-middleware';
 import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
@@ -9,15 +9,37 @@ import { permissionsCreateSchema, permissionsListQuerySchema, permissionsUpdateS
 
 export const permissionsRoutes = Router();
 
-permissionsRoutes.get('/', authMiddleware, authorize(['permissions:show']), validateQueryMiddleware(permissionsListQuerySchema), permissionsController.list);
-permissionsRoutes.get('/:id', authMiddleware, authorize(['permissions:show']), validateParamsMiddleware(idParamSchema), permissionsController.show);
-permissionsRoutes.post('/', authMiddleware, authorize(['permissions:create']), validateDataMiddleware(permissionsCreateSchema), permissionsController.create);
+permissionsRoutes.get(
+    '/',
+    authMiddleware,
+    emailConfirmationMiddleware,
+    authorize(['permissions:show']),
+    validateQueryMiddleware(permissionsListQuerySchema),
+    permissionsController.list,
+);
+permissionsRoutes.get(
+    '/:id',
+    authMiddleware,
+    emailConfirmationMiddleware,
+    authorize(['permissions:show']),
+    validateParamsMiddleware(idParamSchema),
+    permissionsController.show,
+);
+permissionsRoutes.post(
+    '/',
+    authMiddleware,
+    emailConfirmationMiddleware,
+    authorize(['*']),
+    validateDataMiddleware(permissionsCreateSchema),
+    permissionsController.create,
+);
 permissionsRoutes.patch(
     '/:id',
     authMiddleware,
-    authorize(['permissions:update']),
+    emailConfirmationMiddleware,
+    authorize(['*']),
     validateParamsMiddleware(idParamSchema),
     validateDataMiddleware(permissionsUpdateSchema),
     permissionsController.update,
 );
-permissionsRoutes.delete('/:id', authMiddleware, authorize(['permissions:delete']), validateParamsMiddleware(idParamSchema), permissionsController.delete);
+permissionsRoutes.delete('/:id', authMiddleware, emailConfirmationMiddleware, authorize(['*']), validateParamsMiddleware(idParamSchema), permissionsController.delete);

@@ -1,4 +1,4 @@
-import { authMiddleware, authorize } from '@/common/composition-root';
+import { authMiddleware, authorize, emailConfirmationMiddleware } from '@/common/composition-root';
 import { validateDataMiddleware } from '@/common/http/middlewares/validate-data-middleware';
 import { validateParamsMiddleware } from '@/common/http/middlewares/validate-params-middleware';
 import { idParamSchema } from '@/common/schemas/common.schemas';
@@ -14,11 +14,12 @@ import { userAccessController } from './user-access.composition';
 
 export const userAccessRoutes = Router();
 
-userAccessRoutes.get('/:id', authMiddleware, authorize(['userAccess:show']), validateParamsMiddleware(idParamSchema), userAccessController.show);
+userAccessRoutes.get('/:id', authMiddleware, emailConfirmationMiddleware, authorize(['userAccess:show']), validateParamsMiddleware(idParamSchema), userAccessController.show);
 
 userAccessRoutes.post(
     '/:id',
     authMiddleware,
+    emailConfirmationMiddleware,
     authorize(['userAccess:manage']),
     validateParamsMiddleware(idParamSchema),
     validateDataMiddleware(setUserPermissionsDTOSchema),
@@ -27,6 +28,7 @@ userAccessRoutes.post(
 userAccessRoutes.post(
     '/:id/permissions/:permissionId',
     authMiddleware,
+    emailConfirmationMiddleware,
     authorize(['userAccess:manage']),
     validateParamsMiddleware(userPermissionParamsSchema),
     userAccessController.addPermission,
@@ -34,6 +36,7 @@ userAccessRoutes.post(
 userAccessRoutes.delete(
     '/:id/permissions/:permissionId',
     authMiddleware,
+    emailConfirmationMiddleware,
     authorize(['userAccess:manage']),
     validateParamsMiddleware(userPermissionParamsSchema),
     userAccessController.removePermission,
@@ -42,6 +45,7 @@ userAccessRoutes.delete(
 userAccessRoutes.post(
     '/deny/:id',
     authMiddleware,
+    emailConfirmationMiddleware,
     authorize(['userAccess:manage']),
     validateParamsMiddleware(idParamSchema),
     validateDataMiddleware(setUserDeniedPermissionsDTOSchema),
@@ -50,6 +54,7 @@ userAccessRoutes.post(
 userAccessRoutes.post(
     '/deny/:id/:permissionId',
     authMiddleware,
+    emailConfirmationMiddleware,
     authorize(['userAccess:manage']),
     validateParamsMiddleware(userPermissionParamsSchema),
     userAccessController.addDeniedPermission,
@@ -57,6 +62,7 @@ userAccessRoutes.post(
 userAccessRoutes.delete(
     '/deny/:id/:permissionId',
     authMiddleware,
+    emailConfirmationMiddleware,
     authorize(['userAccess:manage']),
     validateParamsMiddleware(userPermissionParamsSchema),
     userAccessController.removeDeniedPermission,
@@ -65,6 +71,7 @@ userAccessRoutes.delete(
 userAccessRoutes.put(
     '/:id/departments',
     authMiddleware,
+    emailConfirmationMiddleware,
     authorize(['userAccess:manage']),
     validateParamsMiddleware(idParamSchema),
     validateDataMiddleware(setUserDepartmentsDTOSchema),
@@ -73,6 +80,7 @@ userAccessRoutes.put(
 userAccessRoutes.post(
     '/:id/departments/:departmentId',
     authMiddleware,
+    emailConfirmationMiddleware,
     authorize(['userAccess:manage']),
     validateParamsMiddleware(userDepartmentParamsSchema),
     userAccessController.addDepartment,
@@ -80,6 +88,7 @@ userAccessRoutes.post(
 userAccessRoutes.delete(
     '/:id/departments/:departmentId',
     authMiddleware,
+    emailConfirmationMiddleware,
     authorize(['userAccess:manage']),
     validateParamsMiddleware(userDepartmentParamsSchema),
     userAccessController.removeDepartment,

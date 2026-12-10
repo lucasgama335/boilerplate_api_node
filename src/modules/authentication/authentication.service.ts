@@ -109,6 +109,7 @@ export class AuthenticationService {
                     userId: user.id,
                     rememberMe,
                     createdAt: Date.now(),
+                    passwordFingerprint: hashToken(user.passwordHash),
                 },
                 env.TWO_FACTOR_CHALLENGE_TTL_SECONDS,
             );
@@ -140,6 +141,16 @@ export class AuthenticationService {
 
         const user = await this.userRepository.findById(challenge.userId);
         if (!user || !user.isEmailConfirmed || !user.isTwoFactorEnabled || !user.totpSecret) {
+            await this.twoFactorStateProvider.deleteLoginChallenge(challengeHash);
+            throw new AppError('Sessão de verificação expirada ou inválida. Faça login novamente.', 401);
+        }
+
+        const revokedAt = (await this.userSessionRevocationProvider.getRevokedAt(user.id)) ?? user.tokensRevokedAt;
+        const passwordChangedSinceChallenge =
+            Boolean(challenge.passwordFingerprint) && challenge.passwordFingerprint !== hashToken(user.passwordHash);
+        const revokedSinceChallenge = Boolean(revokedAt && challenge.createdAt <= revokedAt.getTime());
+
+        if (passwordChangedSinceChallenge || revokedSinceChallenge) {
             await this.twoFactorStateProvider.deleteLoginChallenge(challengeHash);
             throw new AppError('Sessão de verificação expirada ou inválida. Faça login novamente.', 401);
         }
@@ -451,6 +462,7 @@ export class AuthenticationService {
         // Atualiza a senha do usuário e revoga os tokens de acesso
         const hashedPassword = await this.hashProvider.hash(newPassword);
         const updatedUser = await this.userRepository.updatePassword(user.id, hashedPassword);
+        const revokeStartedAtMs = Date.now();
         await this.userSessionRevocationProvider.revokeAllTokens(userId);
 
         // Se foi informado um currentRefreshToken a se preservado revoga todos os refreshToken que não o informado, salvando a sessão atual do usuário
@@ -466,7 +478,11 @@ export class AuthenticationService {
             await this.trustedDevicesRepository.revokeAllByUser(userId);
         }
 
-        // Gera o token de acesso
+        if (Date.now() <= revokeStartedAtMs) {
+            await new Promise((resolve) => setTimeout(resolve, 1));
+        }
+
+        // Gera o token de acesso com timestamp estritamente posterior à revogação
         const accessToken = keptSessionId ? this.tokenProvider.generate(userId, keptSessionId) : this.tokenProvider.generate(userId);
 
         return { user: toSafeUser(updatedUser), accessToken };
@@ -515,6 +531,7 @@ export class AuthenticationService {
         currentTrustedDeviceToken?: string,
     ): Promise<{ accessToken: string | null }> {
         // Invalida todos os Access Tokens emitidos no passado (incluindo o da sessão atual)
+        const revokeStartedAtMs = Date.now();
         await this.userSessionRevocationProvider.revokeAllTokens(userId);
 
         if (keepCurrentSession && currentRefreshToken) {
@@ -523,6 +540,10 @@ export class AuthenticationService {
             await this.refreshTokenRepository.revokeAllTokensByUser(userId, hashedToken);
             await this.trustedDevicesRepository.revokeAllByUser(userId, currentTrustedDeviceToken ? hashToken(currentTrustedDeviceToken) : undefined);
             const keptSession = await this.refreshTokenRepository.findByTokenHash(hashedToken);
+
+            if (Date.now() <= revokeStartedAtMs) {
+                await new Promise((resolve) => setTimeout(resolve, 1));
+            }
 
             // Como matamos todos os Access Tokens no passo 1, geramos um NOVO
             // com um timestamp superior à revogação, para a sessão atual não cair.

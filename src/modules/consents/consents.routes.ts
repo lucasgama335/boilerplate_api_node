@@ -26,4 +26,4 @@ consentsRoutes.delete(
     validateParamsMiddleware(consentTypeParamSchema),
     consentsController.revoke,
 );
-consentsRoutes.get('/users/:id', authMiddleware, authorize(['users:show']), validateParamsMiddleware(idParamSchema), consentsController.listByUser);
+consentsRoutes.get('/users/:id', authMiddleware, emailConfirmationMiddleware, authorize(['users:show']), validateParamsMiddleware(idParamSchema), consentsController.listByUser);

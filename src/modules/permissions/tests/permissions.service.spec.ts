@@ -370,4 +370,56 @@ describe('[UNIT TEST]: Módulo de Permissões - Service', () => {
             expect(callOrder).toEqual(['getAffectedUserIds', 'delete', 'invalidate']);
         });
     });
+
+    describe('[security]: restrição exclusiva a Super Admins nas mutações do catálogo', () => {
+        it('deve lançar AppError 403 em create, update e delete quando o ator autenticado não for Super Admin (*)', async () => {
+            const existing = await permissionsRepository.create({
+                code: 'departments:show',
+                description: 'Visualizar departamentos',
+            });
+
+            vi.mocked(mockUserPermissionsProvider.getPermissions).mockResolvedValue([
+                'permissions:create',
+                'permissions:update',
+                'permissions:delete',
+                'departments:show',
+            ]);
+
+            await expect(
+                permissionsService.create({ code: 'custom:action', description: 'Permissão customizada' }, 'delegated-user'),
+            ).rejects.toMatchObject({
+                statusCode: 403,
+                message: 'Acesso negado. Apenas Super Admins podem gerenciar o catálogo de permissões.',
+            });
+
+            await expect(
+                permissionsService.update(existing.id, { code: 'users:delete' }, 'delegated-user'),
+            ).rejects.toMatchObject({
+                statusCode: 403,
+                message: 'Acesso negado. Apenas Super Admins podem gerenciar o catálogo de permissões.',
+            });
+
+            await expect(permissionsService.delete(existing.id, 'delegated-user')).rejects.toMatchObject({
+                statusCode: 403,
+                message: 'Acesso negado. Apenas Super Admins podem gerenciar o catálogo de permissões.',
+            });
+        });
+
+        it('deve permitir create, update e delete quando o ator autenticado possuir curinga de Super Admin (*)', async () => {
+            vi.mocked(mockUserPermissionsProvider.getPermissions).mockResolvedValue(['*']);
+
+            const created = await permissionsService.create(
+                { code: 'reports:export', description: 'Exportar relatórios' },
+                'super-admin-1',
+            );
+            const updated = await permissionsService.update(
+                created.id,
+                { description: 'Exportar relatórios gerenciais' },
+                'super-admin-1',
+            );
+            expect(updated.description).toBe('Exportar relatórios gerenciais');
+
+            await expect(permissionsService.delete(created.id, 'super-admin-1')).resolves.toBeUndefined();
+        });
+    });
 });

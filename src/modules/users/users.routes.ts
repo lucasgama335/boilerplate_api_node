@@ -18,14 +18,30 @@ import { usersLimiters } from './users.limiters';
 
 export const usersRoutes = Router();
 
-usersRoutes.get('/', authMiddleware, authorize(['users:show']), validateQueryMiddleware(usersListQuerySchema), usersController.list);
+usersRoutes.get('/', authMiddleware, emailConfirmationMiddleware, authorize(['users:show']), validateQueryMiddleware(usersListQuerySchema), usersController.list);
 usersRoutes.get('/me', authMiddleware, emailConfirmationMiddleware, usersController.showProfile);
 usersRoutes.get('/me/permission', authMiddleware, emailConfirmationMiddleware, usersController.showPermissions);
 usersRoutes.patch('/me', authMiddleware, emailConfirmationMiddleware, validateDataMiddleware(updateOwnProfileSchema), usersController.updateOwnProfile);
-usersRoutes.get('/:id', authMiddleware, authorize(['users:show']), validateParamsMiddleware(idParamSchema), usersController.show);
-usersRoutes.patch('/:id', authMiddleware, authorize(['users:update']), validateParamsMiddleware(idParamSchema), validateDataMiddleware(updateUserSchema), usersController.update);
-usersRoutes.delete('/:id', authMiddleware, authorize(['users:delete']), validateParamsMiddleware(idParamSchema), usersController.delete);
-usersRoutes.post('/register', authMiddleware, authorize(['users:create']), usersLimiters.registerIp.middleware, validateDataMiddleware(registerUserSchema), usersController.registerUser);
+usersRoutes.get('/:id', authMiddleware, emailConfirmationMiddleware, authorize(['users:show']), validateParamsMiddleware(idParamSchema), usersController.show);
+usersRoutes.patch(
+    '/:id',
+    authMiddleware,
+    emailConfirmationMiddleware,
+    authorize(['users:update']),
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(updateUserSchema),
+    usersController.update,
+);
+usersRoutes.delete('/:id', authMiddleware, emailConfirmationMiddleware, authorize(['users:delete']), validateParamsMiddleware(idParamSchema), usersController.delete);
+usersRoutes.post(
+    '/register',
+    authMiddleware,
+    emailConfirmationMiddleware,
+    authorize(['users:create']),
+    usersLimiters.registerIp.middleware,
+    validateDataMiddleware(registerUserSchema),
+    usersController.registerUser,
+);
 usersRoutes.post('/confirm-email', usersLimiters.confirmEmailIp.middleware, validateDataMiddleware(confirmEmailSchema), usersController.confirmEmail);
 usersRoutes.post(
     '/resend-confirmation-email',

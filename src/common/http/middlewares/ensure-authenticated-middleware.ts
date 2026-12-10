@@ -7,6 +7,7 @@ interface TokenPayload {
     sub: string;
     sid?: string;
     iat: number;
+    iatMs?: number;
     exp: number;
 }
 
@@ -31,8 +32,11 @@ export function ensureAuthenticatedMiddleware(tokenProvider: ITokenProvider, use
         // Se disparar o AppError aqui, ele vai direto para o handler global de erros da API.
         const revokedAt = await userSessionRevocationProvider.getRevokedAt(decoded.sub);
 
-        if (revokedAt && decoded.iat < Math.floor(revokedAt.getTime() / 1000)) {
-            throw new AppError('Sessão revogada. Faça login novamente.', 401);
+        if (revokedAt) {
+            const tokenIssuedAtMs = typeof decoded.iatMs === 'number' ? decoded.iatMs : decoded.iat * 1000;
+            if (tokenIssuedAtMs <= revokedAt.getTime()) {
+                throw new AppError('Sessão revogada. Faça login novamente.', 401);
+            }
         }
 
         if (decoded.sid && (await userSessionRevocationProvider.isSessionRevoked(decoded.sid))) {

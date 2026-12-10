@@ -27,6 +27,7 @@ describe('[UNIT TEST]: Módulo de Permissões - Controller', () => {
             query: {},
             params: {},
             body: {},
+            user: { id: 'super-admin-1' } as any,
         };
 
         mockRes = {
@@ -77,7 +78,7 @@ describe('[UNIT TEST]: Módulo de Permissões - Controller', () => {
 
             await permissionsController.create(mockReq as Request, mockRes as Response);
 
-            expect(mockPermissionsService.create).toHaveBeenCalledWith(mockReq.body);
+            expect(mockPermissionsService.create).toHaveBeenCalledWith(mockReq.body, 'super-admin-1');
             expect(mockRes.status).toHaveBeenCalledWith(201);
             expect(mockRes.json).toHaveBeenCalledWith({ permission: fakeUpdatedPermission });
         });
@@ -93,7 +94,7 @@ describe('[UNIT TEST]: Módulo de Permissões - Controller', () => {
 
             await permissionsController.update(mockReq as Request, mockRes as Response);
 
-            expect(mockPermissionsService.update).toHaveBeenCalledWith('123', mockReq.body);
+            expect(mockPermissionsService.update).toHaveBeenCalledWith('123', mockReq.body, 'super-admin-1');
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith({ permission: fakeUpdatedPermission });
         });
@@ -105,7 +106,7 @@ describe('[UNIT TEST]: Módulo de Permissões - Controller', () => {
 
             await permissionsController.delete(mockReq as Request, mockRes as Response);
 
-            expect(mockPermissionsService.delete).toHaveBeenCalledWith('123');
+            expect(mockPermissionsService.delete).toHaveBeenCalledWith('123', 'super-admin-1');
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith({});
         });

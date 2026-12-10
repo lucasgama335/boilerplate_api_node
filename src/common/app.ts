@@ -19,6 +19,7 @@ import express from 'express';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
 import { createHealthCheckHandler } from './http/health-check';
+import { ensureTrustedOriginMiddleware } from './http/middlewares/ensure-trusted-origin-middleware';
 import { errorHandler } from './http/middlewares/error-handler-middleware';
 
 export const app = express();
@@ -44,6 +45,7 @@ app.use(
     }),
 );
 app.use(cookieParser());
+app.use(ensureTrustedOriginMiddleware(env.FRONTEND_URL));
 app.use(express.json()); // Permite que o Express entenda JSON no body da requisição
 app.get(
     '/health',

@@ -6,6 +6,7 @@ export class InMemoryDepartmentsRepository implements IDepartmentsRepository {
     public items: Department[] = [];
     public departmentPermissionsMap: Map<string, Permission[]> = new Map();
     public validPermissionIds: Set<string> = new Set();
+    public permissionCodesById: Map<string, string> = new Map();
 
     async findByName(name: string): Promise<Department | null> {
         const department = this.items.find((item) => item.name.toLowerCase() === name.toLowerCase());
@@ -91,6 +92,15 @@ export class InMemoryDepartmentsRepository implements IDepartmentsRepository {
         return ids.every((id) => this.validPermissionIds.has(id));
     }
 
+    async getPermissionCodesByIds(ids: string[]): Promise<string[]> {
+        if (!ids || ids.length === 0) {
+            return [];
+        }
+        return ids
+            .filter((id) => this.validPermissionIds.size === 0 || this.validPermissionIds.has(id))
+            .map((id) => this.permissionCodesById.get(id) ?? `permission:${id}`);
+    }
+
     async create(data: CreateDepartmentDTO): Promise<DepartmentWithPermissions> {
         const { permissions: permissionIds, ...departmentData } = data;
 
@@ -110,7 +120,7 @@ export class InMemoryDepartmentsRepository implements IDepartmentsRepository {
         if (permissionIds && permissionIds.length > 0) {
             associatedPermissions = permissionIds.map((id) => ({
                 id,
-                code: `permission:${id}`,
+                code: this.permissionCodesById.get(id) ?? `permission:${id}`,
                 description: `Permission description ${id}`,
                 createdAt: new Date(),
                 updatedAt: new Date(),
@@ -142,7 +152,7 @@ export class InMemoryDepartmentsRepository implements IDepartmentsRepository {
             if (permissionIds.length > 0) {
                 const associatedPermissions: Permission[] = permissionIds.map((permId) => ({
                     id: permId,
-                    code: `permission:${permId}`,
+                    code: this.permissionCodesById.get(permId) ?? `permission:${permId}`,
                     description: `Permission description ${permId}`,
                     createdAt: new Date(),
                     updatedAt: new Date(),

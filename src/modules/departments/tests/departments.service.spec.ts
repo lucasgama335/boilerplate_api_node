@@ -201,6 +201,45 @@ describe('[UNIT TEST]: Módulo de Departamentos - Service', () => {
             expect(result.name).toBe('Recursos Humanos');
             expect(result.description).toBe('Setor de RH');
         });
+
+        it('deve lançar AppError 403 se um ator não-Super-Admin tentar criar departamento com permissões que ele não possui', async () => {
+            departmentsRepository.validPermissionIds = new Set(['perm-show', 'perm-delete']);
+            departmentsRepository.permissionCodesById = new Map([
+                ['perm-show', 'users:show'],
+                ['perm-delete', 'users:delete'],
+            ]);
+            vi.mocked(mockUserPermissionsProvider.getPermissions).mockResolvedValue(['departments:create', 'users:show']);
+
+            await expect(
+                departmentsService.create(
+                    {
+                        name: 'Operações',
+                        permissions: ['perm-show', 'perm-delete'],
+                    },
+                    'actor-delegated-1',
+                ),
+            ).rejects.toMatchObject({
+                statusCode: 403,
+                message: 'Você não pode conceder ou gerenciar permissões que você não possui.',
+            });
+        });
+
+        it('deve permitir criar departamento com qualquer permissão válida quando o ator for Super Admin (*)', async () => {
+            departmentsRepository.validPermissionIds = new Set(['perm-delete']);
+            departmentsRepository.permissionCodesById = new Map([['perm-delete', 'users:delete']]);
+            vi.mocked(mockUserPermissionsProvider.getPermissions).mockResolvedValue(['*']);
+
+            const created = await departmentsService.create(
+                {
+                    name: 'Diretoria',
+                    permissions: ['perm-delete'],
+                },
+                'super-admin-1',
+            );
+
+            expect(created.permissions).toHaveLength(1);
+            expect(created.permissions?.[0].code).toBe('users:delete');
+        });
     });
 
     describe('[method]: #update', () => {
@@ -313,6 +352,75 @@ describe('[UNIT TEST]: Módulo de Departamentos - Service', () => {
             expect(result).toBeTypeOf('object');
             expect(result).not.toBeNull();
             expect(result.name).toBe('departamento-1');
+        });
+
+        it('deve lançar AppError 403 se um ator não-Super-Admin tentar adicionar a um departamento uma permissão que não possui (anti-escalação)', async () => {
+            departmentsRepository.validPermissionIds = new Set(['perm-show', 'perm-manage']);
+            departmentsRepository.permissionCodesById = new Map([
+                ['perm-show', 'users:show'],
+                ['perm-manage', 'userAccess:manage'],
+            ]);
+
+            const createdDepartment = await departmentsRepository.create({
+                name: 'Atendimento',
+                permissions: ['perm-show'],
+            });
+
+            vi.mocked(mockUserPermissionsProvider.getPermissions).mockResolvedValue(['departments:update', 'users:show']);
+
+            await expect(
+                departmentsService.update(createdDepartment.id, { permissions: ['perm-show', 'perm-manage'] }, 'actor-delegated-1'),
+            ).rejects.toMatchObject({
+                statusCode: 403,
+                message: 'Você não pode conceder ou gerenciar permissões que você não possui.',
+            });
+            expect(mockUserPermissionsProvider.invalidatePermissionsByDepartment).not.toHaveBeenCalled();
+        });
+
+        it('deve lançar AppError 403 se um ator não-Super-Admin tentar remover de um departamento uma permissão que ele não possui', async () => {
+            departmentsRepository.validPermissionIds = new Set(['perm-show', 'perm-manage']);
+            departmentsRepository.permissionCodesById = new Map([
+                ['perm-show', 'users:show'],
+                ['perm-manage', 'userAccess:manage'],
+            ]);
+
+            const createdDepartment = await departmentsRepository.create({
+                name: 'Segurança',
+                permissions: ['perm-show', 'perm-manage'],
+            });
+
+            vi.mocked(mockUserPermissionsProvider.getPermissions).mockResolvedValue(['departments:update', 'users:show']);
+
+            await expect(
+                departmentsService.update(createdDepartment.id, { permissions: ['perm-show'] }, 'actor-delegated-1'),
+            ).rejects.toMatchObject({
+                statusCode: 403,
+                message: 'Você não pode conceder ou gerenciar permissões que você não possui.',
+            });
+        });
+
+        it('deve permitir atualizar permissões do departamento quando o ator possuir todas as permissões alteradas', async () => {
+            departmentsRepository.validPermissionIds = new Set(['perm-show', 'perm-audit']);
+            departmentsRepository.permissionCodesById = new Map([
+                ['perm-show', 'users:show'],
+                ['perm-audit', 'audit:read'],
+            ]);
+
+            const createdDepartment = await departmentsRepository.create({
+                name: 'Compliance',
+                permissions: ['perm-audit'],
+            });
+
+            vi.mocked(mockUserPermissionsProvider.getPermissions).mockResolvedValue(['departments:update', 'users:show']);
+
+            const updated = await departmentsService.update(
+                createdDepartment.id,
+                { permissions: ['perm-audit', 'perm-show'] },
+                'actor-delegated-1',
+            );
+
+            expect(updated.permissions?.map((p) => p.id)).toEqual(expect.arrayContaining(['perm-audit', 'perm-show']));
+            expect(mockUserPermissionsProvider.invalidatePermissionsByDepartment).toHaveBeenCalledWith(createdDepartment.id);
         });
     });
 

@@ -79,7 +79,7 @@ describe('[UNIT TEST]: Módulo de Departamentos - Controller', () => {
 
             await departmentsController.create(mockReq as Request, mockRes as Response);
 
-            expect(mockDepartmentsService.create).toHaveBeenCalledWith(mockReq.body);
+            expect(mockDepartmentsService.create).toHaveBeenCalledWith(mockReq.body, '456-789');
             expect(mockRes.status).toHaveBeenCalledWith(201);
             expect(mockRes.json).toHaveBeenCalledWith({ department: fakeFoundedDepartment });
         });
@@ -95,10 +95,14 @@ describe('[UNIT TEST]: Módulo de Departamentos - Controller', () => {
 
             await departmentsController.update(mockReq as Request, mockRes as Response);
 
-            expect(mockDepartmentsService.update).toHaveBeenCalledWith('123-456', {
-                ...mockReq.body,
-                updatedById: '456-789',
-            });
+            expect(mockDepartmentsService.update).toHaveBeenCalledWith(
+                '123-456',
+                {
+                    ...mockReq.body,
+                    updatedById: '456-789',
+                },
+                '456-789',
+            );
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith({ department: fakeFoundedDepartment });
         });

@@ -110,4 +110,55 @@ describe('[UNIT TEST]: Middleware - Ensure Authenticated', () => {
         expect(mockSessionRevocationService.isSessionRevoked).toHaveBeenCalledWith('session-remota-99');
         expect(nextFunction).not.toHaveBeenCalled();
     });
+
+    it('deve revogar tokens legados emitidos no MESMO segundo da revogação global (sem brecha de 1s no iat)', async () => {
+        mockReq.headers = { authorization: 'Bearer token-mesmo-segundo' };
+        const sameSecondRevocation = new Date('2026-01-05T10:00:00.750Z');
+        mockTokenProvider.verify.mockReturnValue({
+            sub: 'user-123',
+            iat: Math.floor(sameSecondRevocation.getTime() / 1000),
+        });
+        mockSessionRevocationService.getRevokedAt.mockResolvedValue(sameSecondRevocation);
+
+        const middleware = ensureAuthenticatedMiddleware(mockTokenProvider, mockSessionRevocationService);
+
+        await expect(middleware(mockReq as Request, mockRes as Response, nextFunction)).rejects.toMatchObject({
+            statusCode: 401,
+            message: 'Sessão revogada. Faça login novamente.',
+        });
+        expect(nextFunction).not.toHaveBeenCalled();
+    });
+
+    it('deve revogar token com iatMs anterior ou igual à revogação no mesmo segundo, mas aceitar token substituto com iatMs posterior no mesmo segundo', async () => {
+        const revokedAt = new Date('2026-01-05T10:00:00.500Z');
+        const iatSeconds = Math.floor(revokedAt.getTime() / 1000);
+        mockSessionRevocationService.getRevokedAt.mockResolvedValue(revokedAt);
+
+        const middleware = ensureAuthenticatedMiddleware(mockTokenProvider, mockSessionRevocationService);
+
+        // Token antigo emitido 300ms antes da revogação (mesmo segundo!) -> deve cair
+        mockReq.headers = { authorization: 'Bearer old-same-second-token' };
+        mockTokenProvider.verify.mockReturnValue({
+            sub: 'user-123',
+            iat: iatSeconds,
+            iatMs: revokedAt.getTime() - 300,
+        });
+
+        await expect(middleware(mockReq as Request, mockRes as Response, nextFunction)).rejects.toMatchObject({
+            statusCode: 401,
+            message: 'Sessão revogada. Faça login novamente.',
+        });
+
+        // Token substituto emitido 5ms após a revogação (ainda no mesmo segundo!) -> deve passar
+        mockReq.headers = { authorization: 'Bearer replacement-same-second-token' };
+        mockTokenProvider.verify.mockReturnValue({
+            sub: 'user-123',
+            iat: iatSeconds,
+            iatMs: revokedAt.getTime() + 5,
+        });
+
+        await middleware(mockReq as Request, mockRes as Response, nextFunction);
+        expect(mockReq.user).toEqual({ id: 'user-123' });
+        expect(nextFunction).toHaveBeenCalledOnce();
+    });
 });

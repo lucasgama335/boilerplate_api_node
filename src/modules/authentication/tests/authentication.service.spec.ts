@@ -464,6 +464,45 @@ describe('AuthenticationService', () => {
             });
         });
 
+        it('SEGURANÇA: deve invalidar challengeToken pendente se o usuário redefinir/trocar a senha antes da conclusão do 2FA', async () => {
+            const { user, secretBase32 } = await createUserWithTwoFactor();
+            vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
+
+            const step1 = await authenticationService.loginUser({ email: user.email, password: 'old-password' }, IP, USER_AGENT);
+            if (!step1.requiresTwoFactor) throw new Error('Esperava challenge 2FA');
+
+            // Usuário troca ou redefine a senha enquanto o challenge de 5 min estava aberto
+            await usersRepository.updatePassword(user.id, 'brand-new-argon2-hash');
+
+            const validOtp = generateValidOtp(secretBase32);
+            await expect(
+                authenticationService.verifyTwoFactorLogin({ challengeToken: step1.challengeToken, code: validOtp, trustDevice: false }, IP, USER_AGENT),
+            ).rejects.toMatchObject({
+                statusCode: 401,
+                message: 'Sessão de verificação expirada ou inválida. Faça login novamente.',
+            });
+            expect(refreshTokensRepository.items).toHaveLength(0);
+        });
+
+        it('SEGURANÇA: deve invalidar challengeToken pendente se houver revogação global de sessões (logout-all) após emissão do challenge', async () => {
+            const { user, secretBase32 } = await createUserWithTwoFactor();
+            vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
+
+            const step1 = await authenticationService.loginUser({ email: user.email, password: 'any-password' }, IP, USER_AGENT);
+            if (!step1.requiresTwoFactor) throw new Error('Esperava challenge 2FA');
+
+            vi.mocked(userSessionsRevocationProvider.getRevokedAt).mockResolvedValue(new Date(Date.now() + 100));
+
+            const validOtp = generateValidOtp(secretBase32);
+            await expect(
+                authenticationService.verifyTwoFactorLogin({ challengeToken: step1.challengeToken, code: validOtp, trustDevice: false }, IP, USER_AGENT),
+            ).rejects.toMatchObject({
+                statusCode: 401,
+                message: 'Sessão de verificação expirada ou inválida. Faça login novamente.',
+            });
+            expect(refreshTokensRepository.items).toHaveLength(0);
+        });
+
         it('CONCORRÊNCIA: deve bloquear rajada paralela acima de 5 tentativas no mesmo challengeToken', async () => {
             const { user } = await createUserWithTwoFactor();
             vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);

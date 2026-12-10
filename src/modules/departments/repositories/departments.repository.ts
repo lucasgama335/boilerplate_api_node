@@ -16,6 +16,7 @@ export interface IDepartmentsRepository {
     findMany(page: number, limit: number, withPermissions?: boolean, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<true> | DepartmentsFindManyResponse<false>>;
 
     checkPermissionsExist(ids: string[]): Promise<boolean>;
+    getPermissionCodesByIds(ids: string[]): Promise<string[]>;
 
     create(data: CreateDepartmentDTO): Promise<DepartmentWithPermissions>;
     update(id: string, data: UpdateDepartmentDTO): Promise<DepartmentWithPermissions>;
@@ -132,6 +133,16 @@ export class DrizzleDepartmentsRepository implements IDepartmentsRepository {
         const found = await this.db.select({ id: permissions.id }).from(permissions).where(inArray(permissions.id, ids));
 
         return found.length === ids.length;
+    }
+
+    async getPermissionCodesByIds(ids: string[]): Promise<string[]> {
+        if (!ids || ids.length === 0) {
+            return [];
+        }
+
+        const found = await this.db.select({ code: permissions.code }).from(permissions).where(inArray(permissions.id, ids));
+
+        return found.map((p) => p.code);
     }
 
     async create(data: CreateDepartmentDTO): Promise<DepartmentWithPermissions> {

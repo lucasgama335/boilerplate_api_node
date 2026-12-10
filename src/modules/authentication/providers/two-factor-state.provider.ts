@@ -6,6 +6,7 @@ export interface TwoFactorChallengeState {
     userId: string;
     rememberMe: boolean;
     createdAt: number;
+    passwordFingerprint?: string;
 }
 
 export interface ITwoFactorRedisClient extends IRedisCache {
