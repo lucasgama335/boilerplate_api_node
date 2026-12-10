@@ -608,7 +608,7 @@ describe('loginUser', () => {
             });
         });
 
-        it('deve lançar 401 quando o usuário autenticado não é encontrado no banco', async () => {
+        it('deve lançar 400 quando a senha atual estiver errada', async () => {
             const createdUser = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
 
             vi.spyOn(usersRepository, 'findById').mockResolvedValue(createdUser);
