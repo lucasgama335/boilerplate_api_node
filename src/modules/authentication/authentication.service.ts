@@ -60,13 +60,12 @@ export class AuthenticationService {
             throw new AppError('E-mail ou senha inválidos.', 401);
         }
 
-        // Gera os novos tokens (accessToken e refreshToken)
-        const accessToken = this.tokenProvider.generate(user.id);
+        // Gera os novos tokens (refreshToken + accessToken vinculado ao sessionId)
         const rawRefreshToken = crypto.randomBytes(64).toString('hex');
         const hashedRefreshToken = hashToken(rawRefreshToken);
         const expiresAt = this.calculateRefreshTokenExpiration(rememberMe);
 
-        await this.refreshTokenRepository.create(
+        const sessionId = await this.refreshTokenRepository.create(
             user.id,
             hashedRefreshToken,
             expiresAt,
@@ -79,6 +78,7 @@ export class AuthenticationService {
             undefined,
             rememberMe,
         );
+        const accessToken = this.tokenProvider.generate(user.id, sessionId);
         await this.userRepository.updateLastLogin(user.id, new Date());
         await this.loginAttemptsRepository.generateAttempt('success', ipAddress, location.city, location.region, location.country, device.os, device.deviceType, email, user.id);
         await this.authRateLimiter.resetLoginLimits(ipAddress, email); // 🛡️ Reseta o rate limit de login (IP + conta)
@@ -110,8 +110,13 @@ export class AuthenticationService {
             throw new AppError('Refresh token expirado.', 401);
         }
 
-        // Valida se já foi revogado (Tratamento com Grace Period para concorrência)
+        // Valida se já foi revogado (Tratamento com Grace Period apenas para rotação concorrente)
         if (refreshTokenCurrentlyInUse.revokedAt) {
+            // Se a sessão foi explicitamente encerrada (logout / encerrar sessão remota), nunca concede grace period
+            if (await this.userSessionRevocationProvider.isSessionRevoked(refreshTokenCurrentlyInUse.id)) {
+                throw new AppError('Sessão revogada. Faça login novamente.', 401);
+            }
+
             const diffInSeconds = (nowDate.getTime() - new Date(refreshTokenCurrentlyInUse.revokedAt).getTime()) / 1000;
             // Se passou da janela de graça, é tentativa de roubo/reuso malicioso!
             if (diffInSeconds > env.GRACE_PERIOD_SECONDS) {
@@ -132,7 +137,7 @@ export class AuthenticationService {
                 'Refresh token reutilizado dentro do grace period — rotação suprimida',
             );
 
-            const accessToken = this.tokenProvider.generate(refreshTokenCurrentlyInUse.userId);
+            const accessToken = this.tokenProvider.generate(refreshTokenCurrentlyInUse.userId, refreshTokenCurrentlyInUse.id);
             return { accessToken, refreshToken: null, expiresAt: null, isPersistent: refreshTokenCurrentlyInUse.isPersistent };
         }
 
@@ -148,13 +153,12 @@ export class AuthenticationService {
                 throw new AppError('Refresh token inválido ou já utilizado.', 401);
             }
 
-            // Gera os novos tokens (accessToken e refreshToken) herdando isPersistent da sessão original
-            const accessToken = this.tokenProvider.generate(userId);
+            // Gera os novos tokens (refreshToken + accessToken vinculado à nova sessão) herdando isPersistent
             const rawRefresh = crypto.randomBytes(64).toString('hex');
             const hashedRefresh = hashToken(rawRefresh);
             const exp = this.calculateRefreshTokenExpiration(isPersistent);
 
-            await this.refreshTokenRepository.create(
+            const newSessionId = await this.refreshTokenRepository.create(
                 userId,
                 hashedRefresh,
                 exp,
@@ -167,6 +171,7 @@ export class AuthenticationService {
                 tx,
                 isPersistent,
             );
+            const accessToken = this.tokenProvider.generate(userId, newSessionId);
 
             return {
                 accessToken,
@@ -190,7 +195,7 @@ export class AuthenticationService {
         const resetPasswordToken = this.tokenProvider.generatePasswordResetToken(user.id, user.passwordHash, user.lastLoginAt);
 
         if (env.NODE_ENV === 'development') {
-            console.log(`🛡️ [FORGET PASSWORD - TOKEN]: ${resetPasswordToken}`);
+            console.log(`🛡️ [FORGET PASSWORD - LINK]: ${env.FRONTEND_URL}/recuperar-senha?token=${resetPasswordToken}`);
         }
 
         // TODO: Chamar futuro Provedor de E-mail
@@ -239,15 +244,18 @@ export class AuthenticationService {
         await this.userSessionRevocationProvider.revokeAllTokens(userId);
 
         // Se foi informado um currentRefreshToken a se preservado revoga todos os refreshToken que não o informado, salvando a sessão atual do usuário
+        let keptSessionId: string | undefined;
         if (currentRefreshToken) {
             const hashedToken = hashToken(currentRefreshToken);
             await this.refreshTokenRepository.revokeAllTokensByUser(userId, hashedToken);
+            const keptSession = await this.refreshTokenRepository.findByTokenHash(hashedToken);
+            keptSessionId = keptSession?.id;
         } else {
             await this.refreshTokenRepository.revokeAllTokensByUser(userId);
         }
 
         // Gera o token de acesso
-        const accessToken = this.tokenProvider.generate(userId);
+        const accessToken = keptSessionId ? this.tokenProvider.generate(userId, keptSessionId) : this.tokenProvider.generate(userId);
 
         return { user: toSafeUser(updatedUser), accessToken };
     }
@@ -276,6 +284,7 @@ export class AuthenticationService {
         }
 
         await this.refreshTokenRepository.revokeToken(tokenRecord.id);
+        await this.userSessionRevocationProvider.revokeSession(tokenRecord.id);
     }
 
     async revokeSessionsService(userId: string, keepCurrentSession: boolean, currentRefreshToken?: string): Promise<{ accessToken: string | null }> {
@@ -286,10 +295,11 @@ export class AuthenticationService {
             // Mantém apenas o Refresh Token atual vivo no banco
             const hashedToken = hashToken(currentRefreshToken);
             await this.refreshTokenRepository.revokeAllTokensByUser(userId, hashedToken);
+            const keptSession = await this.refreshTokenRepository.findByTokenHash(hashedToken);
 
             // Como matamos todos os Access Tokens no passo 1, geramos um NOVO
             // com um timestamp superior à revogação, para a sessão atual não cair.
-            const newAccessToken = this.tokenProvider.generate(userId);
+            const newAccessToken = keptSession ? this.tokenProvider.generate(userId, keptSession.id) : this.tokenProvider.generate(userId);
             return { accessToken: newAccessToken };
         }
 
@@ -315,11 +325,12 @@ export class AuthenticationService {
             throw new AppError('Sessão não encontrada.', 404);
         }
 
-        if (session.revokedAt) {
-            return;
+        if (!session.revokedAt) {
+            await this.refreshTokenRepository.revokeToken(sessionId, undefined, true);
         }
 
-        await this.refreshTokenRepository.revokeToken(sessionId);
+        // Invalida imediatamente o accessToken emitido para essa sessão (sid)
+        await this.userSessionRevocationProvider.revokeSession(sessionId);
     }
 
     async listLoginAttempts(userId: string, page: number, limit: number): Promise<PaginatedLoginAttemptsResponse> {

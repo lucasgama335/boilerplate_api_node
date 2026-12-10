@@ -5,7 +5,7 @@
 NODE_ENV='development'
 SERVER_PORT='3333'
 TRUST_PROXY_HOPS=''
-FRONTEND_URL='http://127.0.0.1'
+FRONTEND_URL='http://localhost:3000'
 
 # LOG
 LOG_LEVEL='error'
@@ -40,7 +40,7 @@ REDIS_PASSWORD=''
 NODE_ENV='development'
 SERVER_PORT='3333'
 TRUST_PROXY_HOPS=''
-FRONTEND_URL='http://127.0.0.1'
+FRONTEND_URL='http://localhost:3000'
 
 # LOG
 LOG_LEVEL='info'
@@ -60,6 +60,7 @@ DATABASE_URL='postgresql://postgres:user@password:port/db_name'
 JWT_SECRET='YOUR_JWT_SECRET'
 ACCESS_TOKEN_EXPIRES_AT='15m'
 REFRESH_TOKEN_EXPIRES_AT=7
+EPHEMERAL_REFRESH_TOKEN_EXPIRES_HOURS=12
 RESET_PASSWORD_TOKEN_EXPIRES_AT='30m'
 
 # REDIS
@@ -422,6 +423,18 @@ ALTER TABLE "user_consents" ADD CONSTRAINT "user_consents_user_id_users_id_fk" F
 CREATE INDEX "user_consents_user_id_type_idx" ON "user_consents" USING btree ("user_id","type");
 ```
 
+# File: drizzle\0024_free_wendigo.sql
+
+```sql
+ALTER TABLE "refresh_tokens" ADD COLUMN "is_persistent" boolean DEFAULT true NOT NULL;
+```
+
+# File: drizzle\0025_new_karnak.sql
+
+```sql
+ALTER TABLE "users" ADD COLUMN "phone" varchar(30);
+```
+
 # File: drizzle\meta\_journal.json
 
 ```json
@@ -595,6 +608,20 @@ CREATE INDEX "user_consents_user_id_type_idx" ON "user_consents" USING btree ("u
       "version": "7",
       "when": 1796846105051,
       "tag": "0023_short_leopardon",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796866484947,
+      "tag": "0024_free_wendigo",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796869091709,
+      "tag": "0025_new_karnak",
       "breakpoints": true
     }
   ]
@@ -15624,6 +15651,2146 @@ CREATE INDEX "user_consents_user_id_type_idx" ON "user_consents" USING btree ("u
 }
 ```
 
+# File: drizzle\meta\0024_snapshot.json
+
+```json
+{
+  "id": "2e258478-853d-4d14-9281-9247ef8f549b",
+  "prevId": "f3983e63-39a0-4e17-ba6a-150e322576ac",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.department_permissions": {
+      "name": "department_permissions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "department_id": {
+          "name": "department_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "permission_id": {
+          "name": "permission_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "department_permissions_department_id_permission_id_idx": {
+          "name": "department_permissions_department_id_permission_id_idx",
+          "columns": [
+            {
+              "expression": "department_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "permission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "department_permissions_department_id_departments_id_fk": {
+          "name": "department_permissions_department_id_departments_id_fk",
+          "tableFrom": "department_permissions",
+          "tableTo": "departments",
+          "columnsFrom": [
+            "department_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "department_permissions_permission_id_permissions_id_fk": {
+          "name": "department_permissions_permission_id_permissions_id_fk",
+          "tableFrom": "department_permissions",
+          "tableTo": "permissions",
+          "columnsFrom": [
+            "permission_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.departments": {
+      "name": "departments",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by_id": {
+          "name": "created_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by_id": {
+          "name": "updated_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "departments_created_by_id_users_id_fk": {
+          "name": "departments_created_by_id_users_id_fk",
+          "tableFrom": "departments",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "departments_updated_by_id_users_id_fk": {
+          "name": "departments_updated_by_id_users_id_fk",
+          "tableFrom": "departments",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "departments_name_unique": {
+          "name": "departments_name_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "name"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.login_attempts": {
+      "name": "login_attempts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "status": {
+          "name": "status",
+          "type": "login_attempt_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "inet",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "region": {
+          "name": "region",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "browser": {
+          "name": "browser",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "os": {
+          "name": "os",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "device_type": {
+          "name": "device_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "login_attempts_user_id_idx": {
+          "name": "login_attempts_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "login_attempts_user_id_users_id_fk": {
+          "name": "login_attempts_user_id_users_id_fk",
+          "tableFrom": "login_attempts",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.permissions": {
+      "name": "permissions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "code": {
+          "name": "code",
+          "type": "varchar(150)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "permissions_code_unique": {
+          "name": "permissions_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "code"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.refresh_tokens": {
+      "name": "refresh_tokens",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "hashed_token": {
+          "name": "hashed_token",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_persistent": {
+          "name": "is_persistent",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "inet",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "region": {
+          "name": "region",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "browser": {
+          "name": "browser",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "os": {
+          "name": "os",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "device_type": {
+          "name": "device_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "refresh_tokens_user_id_idx": {
+          "name": "refresh_tokens_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "refresh_tokens_user_id_users_id_fk": {
+          "name": "refresh_tokens_user_id_users_id_fk",
+          "tableFrom": "refresh_tokens",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "refresh_tokens_hashed_token_unique": {
+          "name": "refresh_tokens_hashed_token_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "hashed_token"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_consents": {
+      "name": "user_consents",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "consent_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "inet",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "user_consents_user_id_type_idx": {
+          "name": "user_consents_user_id_type_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "user_consents_user_id_users_id_fk": {
+          "name": "user_consents_user_id_users_id_fk",
+          "tableFrom": "user_consents",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_denied_permissions": {
+      "name": "user_denied_permissions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "permission_id": {
+          "name": "permission_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "denied_by_id": {
+          "name": "denied_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "user_denied_permissions_user_id_permission_id_idx": {
+          "name": "user_denied_permissions_user_id_permission_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "permission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "user_denied_permissions_user_id_users_id_fk": {
+          "name": "user_denied_permissions_user_id_users_id_fk",
+          "tableFrom": "user_denied_permissions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_denied_permissions_permission_id_permissions_id_fk": {
+          "name": "user_denied_permissions_permission_id_permissions_id_fk",
+          "tableFrom": "user_denied_permissions",
+          "tableTo": "permissions",
+          "columnsFrom": [
+            "permission_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_denied_permissions_denied_by_id_users_id_fk": {
+          "name": "user_denied_permissions_denied_by_id_users_id_fk",
+          "tableFrom": "user_denied_permissions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "denied_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_departments": {
+      "name": "user_departments",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "department_id": {
+          "name": "department_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "granted_by_id": {
+          "name": "granted_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "user_departments_user_id_department_id_idx": {
+          "name": "user_departments_user_id_department_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "department_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "user_departments_user_id_users_id_fk": {
+          "name": "user_departments_user_id_users_id_fk",
+          "tableFrom": "user_departments",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_departments_department_id_departments_id_fk": {
+          "name": "user_departments_department_id_departments_id_fk",
+          "tableFrom": "user_departments",
+          "tableTo": "departments",
+          "columnsFrom": [
+            "department_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_departments_granted_by_id_users_id_fk": {
+          "name": "user_departments_granted_by_id_users_id_fk",
+          "tableFrom": "user_departments",
+          "tableTo": "users",
+          "columnsFrom": [
+            "granted_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_permissions": {
+      "name": "user_permissions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "permission_id": {
+          "name": "permission_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "granted_by_id": {
+          "name": "granted_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "user_permissions_user_id_permission_id_idx": {
+          "name": "user_permissions_user_id_permission_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "permission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "user_permissions_user_id_users_id_fk": {
+          "name": "user_permissions_user_id_users_id_fk",
+          "tableFrom": "user_permissions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_permissions_permission_id_permissions_id_fk": {
+          "name": "user_permissions_permission_id_permissions_id_fk",
+          "tableFrom": "user_permissions",
+          "tableTo": "permissions",
+          "columnsFrom": [
+            "permission_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_permissions_granted_by_id_users_id_fk": {
+          "name": "user_permissions_granted_by_id_users_id_fk",
+          "tableFrom": "user_permissions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "granted_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.users": {
+      "name": "users",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "first_name": {
+          "name": "first_name",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_name": {
+          "name": "last_name",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_email_confirmed": {
+          "name": "is_email_confirmed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "is_super_user": {
+          "name": "is_super_user",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "totp_secret": {
+          "name": "totp_secret",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_two_factor_enabled": {
+          "name": "is_two_factor_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "tokens_revoked_at": {
+          "name": "tokens_revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_login_at": {
+          "name": "last_login_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "users_email_unique": {
+          "name": "users_email_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "email"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.consent_type": {
+      "name": "consent_type",
+      "schema": "public",
+      "values": [
+        "terms_of_service",
+        "privacy_policy",
+        "marketing",
+        "data_processing"
+      ]
+    },
+    "public.login_attempt_status": {
+      "name": "login_attempt_status",
+      "schema": "public",
+      "values": [
+        "success",
+        "fail"
+      ]
+    }
+  },
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
+```
+
+# File: drizzle\meta\0025_snapshot.json
+
+```json
+{
+  "id": "255b3d2e-8008-4d6c-941e-9390c8c9fc24",
+  "prevId": "2e258478-853d-4d14-9281-9247ef8f549b",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.department_permissions": {
+      "name": "department_permissions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "department_id": {
+          "name": "department_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "permission_id": {
+          "name": "permission_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "department_permissions_department_id_permission_id_idx": {
+          "name": "department_permissions_department_id_permission_id_idx",
+          "columns": [
+            {
+              "expression": "department_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "permission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "department_permissions_department_id_departments_id_fk": {
+          "name": "department_permissions_department_id_departments_id_fk",
+          "tableFrom": "department_permissions",
+          "tableTo": "departments",
+          "columnsFrom": [
+            "department_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "department_permissions_permission_id_permissions_id_fk": {
+          "name": "department_permissions_permission_id_permissions_id_fk",
+          "tableFrom": "department_permissions",
+          "tableTo": "permissions",
+          "columnsFrom": [
+            "permission_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.departments": {
+      "name": "departments",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by_id": {
+          "name": "created_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by_id": {
+          "name": "updated_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "departments_created_by_id_users_id_fk": {
+          "name": "departments_created_by_id_users_id_fk",
+          "tableFrom": "departments",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "departments_updated_by_id_users_id_fk": {
+          "name": "departments_updated_by_id_users_id_fk",
+          "tableFrom": "departments",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "departments_name_unique": {
+          "name": "departments_name_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "name"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.login_attempts": {
+      "name": "login_attempts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "status": {
+          "name": "status",
+          "type": "login_attempt_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "inet",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "region": {
+          "name": "region",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "browser": {
+          "name": "browser",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "os": {
+          "name": "os",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "device_type": {
+          "name": "device_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "login_attempts_user_id_idx": {
+          "name": "login_attempts_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "login_attempts_user_id_users_id_fk": {
+          "name": "login_attempts_user_id_users_id_fk",
+          "tableFrom": "login_attempts",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.permissions": {
+      "name": "permissions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "code": {
+          "name": "code",
+          "type": "varchar(150)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "permissions_code_unique": {
+          "name": "permissions_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "code"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.refresh_tokens": {
+      "name": "refresh_tokens",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "hashed_token": {
+          "name": "hashed_token",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_persistent": {
+          "name": "is_persistent",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "inet",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "region": {
+          "name": "region",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "browser": {
+          "name": "browser",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "os": {
+          "name": "os",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "device_type": {
+          "name": "device_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "refresh_tokens_user_id_idx": {
+          "name": "refresh_tokens_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "refresh_tokens_user_id_users_id_fk": {
+          "name": "refresh_tokens_user_id_users_id_fk",
+          "tableFrom": "refresh_tokens",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "refresh_tokens_hashed_token_unique": {
+          "name": "refresh_tokens_hashed_token_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "hashed_token"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_consents": {
+      "name": "user_consents",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "consent_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "inet",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "user_consents_user_id_type_idx": {
+          "name": "user_consents_user_id_type_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "user_consents_user_id_users_id_fk": {
+          "name": "user_consents_user_id_users_id_fk",
+          "tableFrom": "user_consents",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_denied_permissions": {
+      "name": "user_denied_permissions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "permission_id": {
+          "name": "permission_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "denied_by_id": {
+          "name": "denied_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "user_denied_permissions_user_id_permission_id_idx": {
+          "name": "user_denied_permissions_user_id_permission_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "permission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "user_denied_permissions_user_id_users_id_fk": {
+          "name": "user_denied_permissions_user_id_users_id_fk",
+          "tableFrom": "user_denied_permissions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_denied_permissions_permission_id_permissions_id_fk": {
+          "name": "user_denied_permissions_permission_id_permissions_id_fk",
+          "tableFrom": "user_denied_permissions",
+          "tableTo": "permissions",
+          "columnsFrom": [
+            "permission_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_denied_permissions_denied_by_id_users_id_fk": {
+          "name": "user_denied_permissions_denied_by_id_users_id_fk",
+          "tableFrom": "user_denied_permissions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "denied_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_departments": {
+      "name": "user_departments",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "department_id": {
+          "name": "department_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "granted_by_id": {
+          "name": "granted_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "user_departments_user_id_department_id_idx": {
+          "name": "user_departments_user_id_department_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "department_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "user_departments_user_id_users_id_fk": {
+          "name": "user_departments_user_id_users_id_fk",
+          "tableFrom": "user_departments",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_departments_department_id_departments_id_fk": {
+          "name": "user_departments_department_id_departments_id_fk",
+          "tableFrom": "user_departments",
+          "tableTo": "departments",
+          "columnsFrom": [
+            "department_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_departments_granted_by_id_users_id_fk": {
+          "name": "user_departments_granted_by_id_users_id_fk",
+          "tableFrom": "user_departments",
+          "tableTo": "users",
+          "columnsFrom": [
+            "granted_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_permissions": {
+      "name": "user_permissions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "permission_id": {
+          "name": "permission_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "granted_by_id": {
+          "name": "granted_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "user_permissions_user_id_permission_id_idx": {
+          "name": "user_permissions_user_id_permission_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "permission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "user_permissions_user_id_users_id_fk": {
+          "name": "user_permissions_user_id_users_id_fk",
+          "tableFrom": "user_permissions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_permissions_permission_id_permissions_id_fk": {
+          "name": "user_permissions_permission_id_permissions_id_fk",
+          "tableFrom": "user_permissions",
+          "tableTo": "permissions",
+          "columnsFrom": [
+            "permission_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_permissions_granted_by_id_users_id_fk": {
+          "name": "user_permissions_granted_by_id_users_id_fk",
+          "tableFrom": "user_permissions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "granted_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.users": {
+      "name": "users",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "first_name": {
+          "name": "first_name",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_name": {
+          "name": "last_name",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "varchar(30)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_email_confirmed": {
+          "name": "is_email_confirmed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "is_super_user": {
+          "name": "is_super_user",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "totp_secret": {
+          "name": "totp_secret",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_two_factor_enabled": {
+          "name": "is_two_factor_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "tokens_revoked_at": {
+          "name": "tokens_revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_login_at": {
+          "name": "last_login_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "users_email_unique": {
+          "name": "users_email_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "email"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.consent_type": {
+      "name": "consent_type",
+      "schema": "public",
+      "values": [
+        "terms_of_service",
+        "privacy_policy",
+        "marketing",
+        "data_processing"
+      ]
+    },
+    "public.login_attempt_status": {
+      "name": "login_attempt_status",
+      "schema": "public",
+      "values": [
+        "success",
+        "fail"
+      ]
+    }
+  },
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
+```
+
 # File: drizzle.config.ts
 
 ```typescript
@@ -15680,6 +17847,30 @@ export default tseslint.config(
 # File: logs\error.2026-12-09.1.log
 
 ```
+{"level":50,"time":1796869124114,"pid":13432,"hostname":"LUCAS-PC","err":{"type":"DrizzleQueryError","message":"Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb: column \"phone\" does not exist","stack":"Error: Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb\n    at NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)\ncaused by: error: column \"phone\" does not exist\n    at C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pg-pool\\index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:161:13)\n    at async NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:71:12)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)","query":"select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1","params":["bfa8ae19-ca55-4c33-8276-481ec1b39eeb"]},"method":"GET","path":"/api/users/me","userId":"bfa8ae19-ca55-4c33-8276-481ec1b39eeb","msg":"Unhandled Server Error"}
+{"level":50,"time":1796869124118,"pid":13432,"hostname":"LUCAS-PC","req":{"id":1,"method":"GET","url":"/api/users/me","query":{},"params":{},"headers":{"host":"localhost:3333","connection":"close","sec-ch-ua-platform":"\"Windows\"","authorization":"[REDACTED]","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","accept":"application/json, text/plain, */*","sec-ch-ua":"\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"","dnt":"1","sec-ch-ua-mobile":"?0","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-dest":"empty","referer":"http://localhost:3000/app/perfil","accept-encoding":"gzip, deflate, br, zstd","accept-language":"pt-BR,pt;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6,pt-PT;q=0.5","if-none-match":"W/\"15f-z1YpdgQGbAB0jyirhXBqAWY3gSY\""},"remoteAddress":"::1","remotePort":53792},"res":{"statusCode":500,"headers":{"content-security-policy":"default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests","cross-origin-opener-policy":"same-origin","cross-origin-resource-policy":"same-origin","origin-agent-cluster":"?1","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff","x-dns-prefetch-control":"off","x-download-options":"noopen","x-frame-options":"SAMEORIGIN","x-permitted-cross-domain-policies":"none","x-xss-protection":"0","access-control-allow-origin":"http://localhost:3000","vary":"Origin","access-control-allow-credentials":"true","content-type":"application/json; charset=utf-8","content-length":"100","etag":"W/\"64-s4LqWww84gFY08jyyCLyrIIpTPg\""}},"err":{"type":"Error","message":"failed with status code 500","stack":"Error: failed with status code 500\n    at onResFinished (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:115:39)\n    at ServerResponse.onResponseComplete (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:178:14)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:44)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:61:14)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:63:14)\n    at Object.withSetScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:60:25)\n    at withScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\currentScopes.ts:88:16)\n    at ServerResponse.<anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:12)\n    at ServerResponse.emit (node:events:521:24)\n    at onFinish (node:_http_outgoing:1031:10)"},"responseTime":42,"msg":"request errored"}
+{"level":50,"time":1796869125152,"pid":13432,"hostname":"LUCAS-PC","err":{"type":"DrizzleQueryError","message":"Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb: column \"phone\" does not exist","stack":"Error: Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb\n    at NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)\ncaused by: error: column \"phone\" does not exist\n    at C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pg-pool\\index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:161:13)\n    at async NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:71:12)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)","query":"select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1","params":["bfa8ae19-ca55-4c33-8276-481ec1b39eeb"]},"method":"GET","path":"/api/users/me","userId":"bfa8ae19-ca55-4c33-8276-481ec1b39eeb","msg":"Unhandled Server Error"}
+{"level":50,"time":1796869125153,"pid":13432,"hostname":"LUCAS-PC","req":{"id":2,"method":"GET","url":"/api/users/me","query":{},"params":{},"headers":{"host":"localhost:3333","connection":"close","sec-ch-ua-platform":"\"Windows\"","authorization":"[REDACTED]","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","accept":"application/json, text/plain, */*","sec-ch-ua":"\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"","dnt":"1","sec-ch-ua-mobile":"?0","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-dest":"empty","referer":"http://localhost:3000/app/perfil","accept-encoding":"gzip, deflate, br, zstd","accept-language":"pt-BR,pt;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6,pt-PT;q=0.5"},"remoteAddress":"::1","remotePort":53795},"res":{"statusCode":500,"headers":{"content-security-policy":"default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests","cross-origin-opener-policy":"same-origin","cross-origin-resource-policy":"same-origin","origin-agent-cluster":"?1","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff","x-dns-prefetch-control":"off","x-download-options":"noopen","x-frame-options":"SAMEORIGIN","x-permitted-cross-domain-policies":"none","x-xss-protection":"0","access-control-allow-origin":"http://localhost:3000","vary":"Origin","access-control-allow-credentials":"true","content-type":"application/json; charset=utf-8","content-length":"100","etag":"W/\"64-s4LqWww84gFY08jyyCLyrIIpTPg\""}},"err":{"type":"Error","message":"failed with status code 500","stack":"Error: failed with status code 500\n    at onResFinished (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:115:39)\n    at ServerResponse.onResponseComplete (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:178:14)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:44)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:61:14)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:63:14)\n    at Object.withSetScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:60:25)\n    at withScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\currentScopes.ts:88:16)\n    at ServerResponse.<anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:12)\n    at ServerResponse.emit (node:events:521:24)\n    at onFinish (node:_http_outgoing:1031:10)"},"responseTime":17,"msg":"request errored"}
+{"level":50,"time":1796869127188,"pid":13432,"hostname":"LUCAS-PC","err":{"type":"DrizzleQueryError","message":"Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb: column \"phone\" does not exist","stack":"Error: Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb\n    at NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)\ncaused by: error: column \"phone\" does not exist\n    at C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pg-pool\\index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:161:13)\n    at async NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:71:12)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)","query":"select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1","params":["bfa8ae19-ca55-4c33-8276-481ec1b39eeb"]},"method":"GET","path":"/api/users/me","userId":"bfa8ae19-ca55-4c33-8276-481ec1b39eeb","msg":"Unhandled Server Error"}
+{"level":50,"time":1796869127189,"pid":13432,"hostname":"LUCAS-PC","req":{"id":3,"method":"GET","url":"/api/users/me","query":{},"params":{},"headers":{"host":"localhost:3333","connection":"close","sec-ch-ua-platform":"\"Windows\"","authorization":"[REDACTED]","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","accept":"application/json, text/plain, */*","sec-ch-ua":"\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"","dnt":"1","sec-ch-ua-mobile":"?0","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-dest":"empty","referer":"http://localhost:3000/app/perfil","accept-encoding":"gzip, deflate, br, zstd","accept-language":"pt-BR,pt;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6,pt-PT;q=0.5"},"remoteAddress":"::1","remotePort":53797},"res":{"statusCode":500,"headers":{"content-security-policy":"default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests","cross-origin-opener-policy":"same-origin","cross-origin-resource-policy":"same-origin","origin-agent-cluster":"?1","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff","x-dns-prefetch-control":"off","x-download-options":"noopen","x-frame-options":"SAMEORIGIN","x-permitted-cross-domain-policies":"none","x-xss-protection":"0","access-control-allow-origin":"http://localhost:3000","vary":"Origin","access-control-allow-credentials":"true","content-type":"application/json; charset=utf-8","content-length":"100","etag":"W/\"64-s4LqWww84gFY08jyyCLyrIIpTPg\""}},"err":{"type":"Error","message":"failed with status code 500","stack":"Error: failed with status code 500\n    at onResFinished (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:115:39)\n    at ServerResponse.onResponseComplete (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:178:14)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:44)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:61:14)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:63:14)\n    at Object.withSetScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:60:25)\n    at withScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\currentScopes.ts:88:16)\n    at ServerResponse.<anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:12)\n    at ServerResponse.emit (node:events:521:24)\n    at onFinish (node:_http_outgoing:1031:10)"},"responseTime":15,"msg":"request errored"}
+{"level":50,"time":1796869131212,"pid":13432,"hostname":"LUCAS-PC","err":{"type":"DrizzleQueryError","message":"Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb: column \"phone\" does not exist","stack":"Error: Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb\n    at NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)\ncaused by: error: column \"phone\" does not exist\n    at C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pg-pool\\index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:161:13)\n    at async NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:71:12)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)","query":"select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1","params":["bfa8ae19-ca55-4c33-8276-481ec1b39eeb"]},"method":"GET","path":"/api/users/me","userId":"bfa8ae19-ca55-4c33-8276-481ec1b39eeb","msg":"Unhandled Server Error"}
+{"level":50,"time":1796869131213,"pid":13432,"hostname":"LUCAS-PC","req":{"id":4,"method":"GET","url":"/api/users/me","query":{},"params":{},"headers":{"host":"localhost:3333","connection":"close","sec-ch-ua-platform":"\"Windows\"","authorization":"[REDACTED]","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","accept":"application/json, text/plain, */*","sec-ch-ua":"\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"","dnt":"1","sec-ch-ua-mobile":"?0","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-dest":"empty","referer":"http://localhost:3000/app/perfil","accept-encoding":"gzip, deflate, br, zstd","accept-language":"pt-BR,pt;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6,pt-PT;q=0.5"},"remoteAddress":"::1","remotePort":57872},"res":{"statusCode":500,"headers":{"content-security-policy":"default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests","cross-origin-opener-policy":"same-origin","cross-origin-resource-policy":"same-origin","origin-agent-cluster":"?1","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff","x-dns-prefetch-control":"off","x-download-options":"noopen","x-frame-options":"SAMEORIGIN","x-permitted-cross-domain-policies":"none","x-xss-protection":"0","access-control-allow-origin":"http://localhost:3000","vary":"Origin","access-control-allow-credentials":"true","content-type":"application/json; charset=utf-8","content-length":"100","etag":"W/\"64-s4LqWww84gFY08jyyCLyrIIpTPg\""}},"err":{"type":"Error","message":"failed with status code 500","stack":"Error: failed with status code 500\n    at onResFinished (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:115:39)\n    at ServerResponse.onResponseComplete (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:178:14)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:44)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:61:14)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:63:14)\n    at Object.withSetScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:60:25)\n    at withScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\currentScopes.ts:88:16)\n    at ServerResponse.<anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:12)\n    at ServerResponse.emit (node:events:521:24)\n    at onFinish (node:_http_outgoing:1031:10)"},"responseTime":15,"msg":"request errored"}
+{"level":50,"time":1796869206991,"pid":13432,"hostname":"LUCAS-PC","err":{"type":"DrizzleQueryError","message":"Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb: column \"phone\" does not exist","stack":"Error: Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb\n    at NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)\ncaused by: error: column \"phone\" does not exist\n    at C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pg-pool\\index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:161:13)\n    at async NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:71:12)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)","query":"select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1","params":["bfa8ae19-ca55-4c33-8276-481ec1b39eeb"]},"method":"GET","path":"/api/users/me","userId":"bfa8ae19-ca55-4c33-8276-481ec1b39eeb","msg":"Unhandled Server Error"}
+{"level":50,"time":1796869206993,"pid":13432,"hostname":"LUCAS-PC","req":{"id":5,"method":"GET","url":"/api/users/me","query":{},"params":{},"headers":{"host":"localhost:3333","connection":"close","sec-ch-ua-platform":"\"Windows\"","authorization":"[REDACTED]","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","accept":"application/json, text/plain, */*","sec-ch-ua":"\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"","dnt":"1","sec-ch-ua-mobile":"?0","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-dest":"empty","referer":"http://localhost:3000/app","accept-encoding":"gzip, deflate, br, zstd","accept-language":"pt-BR,pt;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6,pt-PT;q=0.5"},"remoteAddress":"::1","remotePort":49978},"res":{"statusCode":500,"headers":{"content-security-policy":"default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests","cross-origin-opener-policy":"same-origin","cross-origin-resource-policy":"same-origin","origin-agent-cluster":"?1","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff","x-dns-prefetch-control":"off","x-download-options":"noopen","x-frame-options":"SAMEORIGIN","x-permitted-cross-domain-policies":"none","x-xss-protection":"0","access-control-allow-origin":"http://localhost:3000","vary":"Origin","access-control-allow-credentials":"true","content-type":"application/json; charset=utf-8","content-length":"100","etag":"W/\"64-s4LqWww84gFY08jyyCLyrIIpTPg\""}},"err":{"type":"Error","message":"failed with status code 500","stack":"Error: failed with status code 500\n    at onResFinished (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:115:39)\n    at ServerResponse.onResponseComplete (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:178:14)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:44)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:61:14)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:63:14)\n    at Object.withSetScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:60:25)\n    at withScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\currentScopes.ts:88:16)\n    at ServerResponse.<anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:12)\n    at ServerResponse.emit (node:events:521:24)\n    at onFinish (node:_http_outgoing:1031:10)"},"responseTime":15,"msg":"request errored"}
+{"level":50,"time":1796869218762,"pid":13432,"hostname":"LUCAS-PC","err":{"type":"DrizzleQueryError","message":"Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb: column \"phone\" does not exist","stack":"Error: Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb\n    at NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)\ncaused by: error: column \"phone\" does not exist\n    at C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pg-pool\\index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:161:13)\n    at async NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:71:12)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)","query":"select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1","params":["bfa8ae19-ca55-4c33-8276-481ec1b39eeb"]},"method":"GET","path":"/api/users/me","userId":"bfa8ae19-ca55-4c33-8276-481ec1b39eeb","msg":"Unhandled Server Error"}
+{"level":50,"time":1796869218763,"pid":13432,"hostname":"LUCAS-PC","req":{"id":6,"method":"GET","url":"/api/users/me","query":{},"params":{},"headers":{"host":"localhost:3333","connection":"close","sec-ch-ua-platform":"\"Windows\"","authorization":"[REDACTED]","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","accept":"application/json, text/plain, */*","sec-ch-ua":"\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"","dnt":"1","sec-ch-ua-mobile":"?0","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-dest":"empty","referer":"http://localhost:3000/app","accept-encoding":"gzip, deflate, br, zstd","accept-language":"pt-BR,pt;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6,pt-PT;q=0.5"},"remoteAddress":"::1","remotePort":57112},"res":{"statusCode":500,"headers":{"content-security-policy":"default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests","cross-origin-opener-policy":"same-origin","cross-origin-resource-policy":"same-origin","origin-agent-cluster":"?1","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff","x-dns-prefetch-control":"off","x-download-options":"noopen","x-frame-options":"SAMEORIGIN","x-permitted-cross-domain-policies":"none","x-xss-protection":"0","access-control-allow-origin":"http://localhost:3000","vary":"Origin","access-control-allow-credentials":"true","content-type":"application/json; charset=utf-8","content-length":"100","etag":"W/\"64-s4LqWww84gFY08jyyCLyrIIpTPg\""}},"err":{"type":"Error","message":"failed with status code 500","stack":"Error: failed with status code 500\n    at onResFinished (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:115:39)\n    at ServerResponse.onResponseComplete (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:178:14)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:44)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:61:14)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:63:14)\n    at Object.withSetScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:60:25)\n    at withScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\currentScopes.ts:88:16)\n    at ServerResponse.<anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:12)\n    at ServerResponse.emit (node:events:521:24)\n    at onFinish (node:_http_outgoing:1031:10)"},"responseTime":19,"msg":"request errored"}
+{"level":50,"time":1796869220793,"pid":13432,"hostname":"LUCAS-PC","err":{"type":"DrizzleQueryError","message":"Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb: column \"phone\" does not exist","stack":"Error: Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb\n    at NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)\ncaused by: error: column \"phone\" does not exist\n    at C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pg-pool\\index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:161:13)\n    at async NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:71:12)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)","query":"select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1","params":["bfa8ae19-ca55-4c33-8276-481ec1b39eeb"]},"method":"GET","path":"/api/users/me","userId":"bfa8ae19-ca55-4c33-8276-481ec1b39eeb","msg":"Unhandled Server Error"}
+{"level":50,"time":1796869220795,"pid":13432,"hostname":"LUCAS-PC","req":{"id":7,"method":"GET","url":"/api/users/me","query":{},"params":{},"headers":{"host":"localhost:3333","connection":"close","sec-ch-ua-platform":"\"Windows\"","authorization":"[REDACTED]","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","accept":"application/json, text/plain, */*","sec-ch-ua":"\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"","dnt":"1","sec-ch-ua-mobile":"?0","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-dest":"empty","referer":"http://localhost:3000/app","accept-encoding":"gzip, deflate, br, zstd","accept-language":"pt-BR,pt;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6,pt-PT;q=0.5"},"remoteAddress":"::1","remotePort":54156},"res":{"statusCode":500,"headers":{"content-security-policy":"default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests","cross-origin-opener-policy":"same-origin","cross-origin-resource-policy":"same-origin","origin-agent-cluster":"?1","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff","x-dns-prefetch-control":"off","x-download-options":"noopen","x-frame-options":"SAMEORIGIN","x-permitted-cross-domain-policies":"none","x-xss-protection":"0","access-control-allow-origin":"http://localhost:3000","vary":"Origin","access-control-allow-credentials":"true","content-type":"application/json; charset=utf-8","content-length":"100","etag":"W/\"64-s4LqWww84gFY08jyyCLyrIIpTPg\""}},"err":{"type":"Error","message":"failed with status code 500","stack":"Error: failed with status code 500\n    at onResFinished (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:115:39)\n    at ServerResponse.onResponseComplete (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:178:14)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:44)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:61:14)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:63:14)\n    at Object.withSetScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:60:25)\n    at withScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\currentScopes.ts:88:16)\n    at ServerResponse.<anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:12)\n    at ServerResponse.emit (node:events:521:24)\n    at onFinish (node:_http_outgoing:1031:10)"},"responseTime":21,"msg":"request errored"}
+{"level":50,"time":1796869224823,"pid":13432,"hostname":"LUCAS-PC","err":{"type":"DrizzleQueryError","message":"Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb: column \"phone\" does not exist","stack":"Error: Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb\n    at NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)\ncaused by: error: column \"phone\" does not exist\n    at C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pg-pool\\index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:161:13)\n    at async NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:71:12)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)","query":"select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1","params":["bfa8ae19-ca55-4c33-8276-481ec1b39eeb"]},"method":"GET","path":"/api/users/me","userId":"bfa8ae19-ca55-4c33-8276-481ec1b39eeb","msg":"Unhandled Server Error"}
+{"level":50,"time":1796869224824,"pid":13432,"hostname":"LUCAS-PC","req":{"id":8,"method":"GET","url":"/api/users/me","query":{},"params":{},"headers":{"host":"localhost:3333","connection":"close","sec-ch-ua-platform":"\"Windows\"","authorization":"[REDACTED]","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","accept":"application/json, text/plain, */*","sec-ch-ua":"\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"","dnt":"1","sec-ch-ua-mobile":"?0","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-dest":"empty","referer":"http://localhost:3000/app","accept-encoding":"gzip, deflate, br, zstd","accept-language":"pt-BR,pt;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6,pt-PT;q=0.5"},"remoteAddress":"::1","remotePort":57321},"res":{"statusCode":500,"headers":{"content-security-policy":"default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests","cross-origin-opener-policy":"same-origin","cross-origin-resource-policy":"same-origin","origin-agent-cluster":"?1","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff","x-dns-prefetch-control":"off","x-download-options":"noopen","x-frame-options":"SAMEORIGIN","x-permitted-cross-domain-policies":"none","x-xss-protection":"0","access-control-allow-origin":"http://localhost:3000","vary":"Origin","access-control-allow-credentials":"true","content-type":"application/json; charset=utf-8","content-length":"100","etag":"W/\"64-s4LqWww84gFY08jyyCLyrIIpTPg\""}},"err":{"type":"Error","message":"failed with status code 500","stack":"Error: failed with status code 500\n    at onResFinished (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:115:39)\n    at ServerResponse.onResponseComplete (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:178:14)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:44)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:61:14)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:63:14)\n    at Object.withSetScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:60:25)\n    at withScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\currentScopes.ts:88:16)\n    at ServerResponse.<anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:12)\n    at ServerResponse.emit (node:events:521:24)\n    at onFinish (node:_http_outgoing:1031:10)"},"responseTime":17,"msg":"request errored"}
+{"level":50,"time":1796869252604,"pid":13432,"hostname":"LUCAS-PC","err":{"type":"DrizzleQueryError","message":"Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb: column \"phone\" does not exist","stack":"Error: Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb\n    at NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)\ncaused by: error: column \"phone\" does not exist\n    at C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pg-pool\\index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:161:13)\n    at async NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:71:12)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)","query":"select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1","params":["bfa8ae19-ca55-4c33-8276-481ec1b39eeb"]},"method":"GET","path":"/api/users/me","userId":"bfa8ae19-ca55-4c33-8276-481ec1b39eeb","msg":"Unhandled Server Error"}
+{"level":50,"time":1796869252605,"pid":13432,"hostname":"LUCAS-PC","req":{"id":9,"method":"GET","url":"/api/users/me","query":{},"params":{},"headers":{"host":"localhost:3333","connection":"close","sec-ch-ua-platform":"\"Windows\"","authorization":"[REDACTED]","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","accept":"application/json, text/plain, */*","sec-ch-ua":"\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"","dnt":"1","sec-ch-ua-mobile":"?0","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-dest":"empty","referer":"http://localhost:3000/app/perfil","accept-encoding":"gzip, deflate, br, zstd","accept-language":"pt-BR,pt;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6,pt-PT;q=0.5"},"remoteAddress":"::1","remotePort":51880},"res":{"statusCode":500,"headers":{"content-security-policy":"default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests","cross-origin-opener-policy":"same-origin","cross-origin-resource-policy":"same-origin","origin-agent-cluster":"?1","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff","x-dns-prefetch-control":"off","x-download-options":"noopen","x-frame-options":"SAMEORIGIN","x-permitted-cross-domain-policies":"none","x-xss-protection":"0","access-control-allow-origin":"http://localhost:3000","vary":"Origin","access-control-allow-credentials":"true","content-type":"application/json; charset=utf-8","content-length":"100","etag":"W/\"64-s4LqWww84gFY08jyyCLyrIIpTPg\""}},"err":{"type":"Error","message":"failed with status code 500","stack":"Error: failed with status code 500\n    at onResFinished (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:115:39)\n    at ServerResponse.onResponseComplete (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:178:14)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:44)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:61:14)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:63:14)\n    at Object.withSetScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:60:25)\n    at withScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\currentScopes.ts:88:16)\n    at ServerResponse.<anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:12)\n    at ServerResponse.emit (node:events:521:24)\n    at onFinish (node:_http_outgoing:1031:10)"},"responseTime":23,"msg":"request errored"}
+{"level":50,"time":1796869253630,"pid":13432,"hostname":"LUCAS-PC","err":{"type":"DrizzleQueryError","message":"Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb: column \"phone\" does not exist","stack":"Error: Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb\n    at NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)\ncaused by: error: column \"phone\" does not exist\n    at C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pg-pool\\index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:161:13)\n    at async NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:71:12)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)","query":"select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1","params":["bfa8ae19-ca55-4c33-8276-481ec1b39eeb"]},"method":"GET","path":"/api/users/me","userId":"bfa8ae19-ca55-4c33-8276-481ec1b39eeb","msg":"Unhandled Server Error"}
+{"level":50,"time":1796869253631,"pid":13432,"hostname":"LUCAS-PC","req":{"id":10,"method":"GET","url":"/api/users/me","query":{},"params":{},"headers":{"host":"localhost:3333","connection":"close","sec-ch-ua-platform":"\"Windows\"","authorization":"[REDACTED]","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","accept":"application/json, text/plain, */*","sec-ch-ua":"\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"","dnt":"1","sec-ch-ua-mobile":"?0","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-dest":"empty","referer":"http://localhost:3000/app/perfil","accept-encoding":"gzip, deflate, br, zstd","accept-language":"pt-BR,pt;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6,pt-PT;q=0.5"},"remoteAddress":"::1","remotePort":54246},"res":{"statusCode":500,"headers":{"content-security-policy":"default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests","cross-origin-opener-policy":"same-origin","cross-origin-resource-policy":"same-origin","origin-agent-cluster":"?1","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff","x-dns-prefetch-control":"off","x-download-options":"noopen","x-frame-options":"SAMEORIGIN","x-permitted-cross-domain-policies":"none","x-xss-protection":"0","access-control-allow-origin":"http://localhost:3000","vary":"Origin","access-control-allow-credentials":"true","content-type":"application/json; charset=utf-8","content-length":"100","etag":"W/\"64-s4LqWww84gFY08jyyCLyrIIpTPg\""}},"err":{"type":"Error","message":"failed with status code 500","stack":"Error: failed with status code 500\n    at onResFinished (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:115:39)\n    at ServerResponse.onResponseComplete (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:178:14)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:44)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:61:14)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:63:14)\n    at Object.withSetScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:60:25)\n    at withScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\currentScopes.ts:88:16)\n    at ServerResponse.<anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:12)\n    at ServerResponse.emit (node:events:521:24)\n    at onFinish (node:_http_outgoing:1031:10)"},"responseTime":16,"msg":"request errored"}
+{"level":50,"time":1796869255664,"pid":13432,"hostname":"LUCAS-PC","err":{"type":"DrizzleQueryError","message":"Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb: column \"phone\" does not exist","stack":"Error: Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb\n    at NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)\ncaused by: error: column \"phone\" does not exist\n    at C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pg-pool\\index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:161:13)\n    at async NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:71:12)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)","query":"select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1","params":["bfa8ae19-ca55-4c33-8276-481ec1b39eeb"]},"method":"GET","path":"/api/users/me","userId":"bfa8ae19-ca55-4c33-8276-481ec1b39eeb","msg":"Unhandled Server Error"}
+{"level":50,"time":1796869255665,"pid":13432,"hostname":"LUCAS-PC","req":{"id":11,"method":"GET","url":"/api/users/me","query":{},"params":{},"headers":{"host":"localhost:3333","connection":"close","sec-ch-ua-platform":"\"Windows\"","authorization":"[REDACTED]","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","accept":"application/json, text/plain, */*","sec-ch-ua":"\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"","dnt":"1","sec-ch-ua-mobile":"?0","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-dest":"empty","referer":"http://localhost:3000/app/perfil","accept-encoding":"gzip, deflate, br, zstd","accept-language":"pt-BR,pt;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6,pt-PT;q=0.5"},"remoteAddress":"::1","remotePort":54298},"res":{"statusCode":500,"headers":{"content-security-policy":"default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests","cross-origin-opener-policy":"same-origin","cross-origin-resource-policy":"same-origin","origin-agent-cluster":"?1","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff","x-dns-prefetch-control":"off","x-download-options":"noopen","x-frame-options":"SAMEORIGIN","x-permitted-cross-domain-policies":"none","x-xss-protection":"0","access-control-allow-origin":"http://localhost:3000","vary":"Origin","access-control-allow-credentials":"true","content-type":"application/json; charset=utf-8","content-length":"100","etag":"W/\"64-s4LqWww84gFY08jyyCLyrIIpTPg\""}},"err":{"type":"Error","message":"failed with status code 500","stack":"Error: failed with status code 500\n    at onResFinished (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:115:39)\n    at ServerResponse.onResponseComplete (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:178:14)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:44)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:61:14)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:63:14)\n    at Object.withSetScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:60:25)\n    at withScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\currentScopes.ts:88:16)\n    at ServerResponse.<anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:12)\n    at ServerResponse.emit (node:events:521:24)\n    at onFinish (node:_http_outgoing:1031:10)"},"responseTime":15,"msg":"request errored"}
+{"level":50,"time":1796869259687,"pid":13432,"hostname":"LUCAS-PC","err":{"type":"DrizzleQueryError","message":"Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb: column \"phone\" does not exist","stack":"Error: Failed query: select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1\nparams: bfa8ae19-ca55-4c33-8276-481ec1b39eeb\n    at NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)\ncaused by: error: column \"phone\" does not exist\n    at C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pg-pool\\index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:161:13)\n    at async NodePgPreparedQuery.queryWithCache (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\pg-core\\session.ts:71:12)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\src\\node-postgres\\session.ts:154:19)\n    at async DrizzleUsersRepository.findById (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\modules\\users\\repositories\\users.repository.ts:93:26)\n    at async <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\src\\common\\http\\middlewares\\ensure-email-confirmed-middleware.ts:14:22)","query":"select \"id\", \"first_name\", \"last_name\", \"phone\", \"email\", \"password_hash\", \"is_email_confirmed\", \"is_super_user\", \"totp_secret\", \"is_two_factor_enabled\", \"tokens_revoked_at\", \"created_at\", \"updated_at\", \"last_login_at\" from \"users\" where \"users\".\"id\" = $1","params":["bfa8ae19-ca55-4c33-8276-481ec1b39eeb"]},"method":"GET","path":"/api/users/me","userId":"bfa8ae19-ca55-4c33-8276-481ec1b39eeb","msg":"Unhandled Server Error"}
+{"level":50,"time":1796869259688,"pid":13432,"hostname":"LUCAS-PC","req":{"id":12,"method":"GET","url":"/api/users/me","query":{},"params":{},"headers":{"host":"localhost:3333","connection":"close","sec-ch-ua-platform":"\"Windows\"","authorization":"[REDACTED]","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","accept":"application/json, text/plain, */*","sec-ch-ua":"\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"","dnt":"1","sec-ch-ua-mobile":"?0","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-dest":"empty","referer":"http://localhost:3000/app","accept-encoding":"gzip, deflate, br, zstd","accept-language":"pt-BR,pt;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6,pt-PT;q=0.5"},"remoteAddress":"::1","remotePort":51480},"res":{"statusCode":500,"headers":{"content-security-policy":"default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests","cross-origin-opener-policy":"same-origin","cross-origin-resource-policy":"same-origin","origin-agent-cluster":"?1","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff","x-dns-prefetch-control":"off","x-download-options":"noopen","x-frame-options":"SAMEORIGIN","x-permitted-cross-domain-policies":"none","x-xss-protection":"0","access-control-allow-origin":"http://localhost:3000","vary":"Origin","access-control-allow-credentials":"true","content-type":"application/json; charset=utf-8","content-length":"100","etag":"W/\"64-s4LqWww84gFY08jyyCLyrIIpTPg\""}},"err":{"type":"Error","message":"failed with status code 500","stack":"Error: failed with status code 500\n    at onResFinished (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:115:39)\n    at ServerResponse.onResponseComplete (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\pino-http\\logger.js:178:14)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:44)\n    at <anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:61:14)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:63:14)\n    at Object.withSetScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\server-utils\\src\\async-context.ts:60:25)\n    at withScope (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\currentScopes.ts:88:16)\n    at ServerResponse.<anonymous> (C:\\Users\\lucas\\Documents\\Javascript Projetos\\clinica\\boilerplate-api\\node_modules\\@sentry\\core\\src\\tracing\\bindScopeToEmitter.ts:111:12)\n    at ServerResponse.emit (node:events:521:24)\n    at onFinish (node:_http_outgoing:1031:10)"},"responseTime":14,"msg":"request errored"}
 
 ```
 
@@ -23858,7 +26049,7 @@ import { Argon2Provider } from '@/common/infra/providers/hash.provider';
 import { JsonWebTokenProvider } from '@/common/infra/providers/token.provider';
 import { UaParserJsProvider } from '@/common/infra/providers/user-agent.provider';
 import { redisClient } from '@/common/infra/redis-client.provider';
-import { userDepartmentsRepository, userPermissionsRepository, userRepository } from '@/database/repositories';
+import { refreshTokenRepository, userDepartmentsRepository, userPermissionsRepository, userRepository } from '@/database/repositories';
 import { UserSessionsRevocationProvider } from '../modules/authentication/providers/authentication.provider';
 import { UserPermissionsProvider } from '../modules/user-access/providers/user-access.provider';
 import { ensureAuthorizedMiddleware } from './http/middlewares/ensure-authorized-middleware';
@@ -23869,7 +26060,7 @@ export const hashProvider = new Argon2Provider();
 export const tokenProvider = new JsonWebTokenProvider();
 export const geolocationProvider = new GeoipLiteProvider();
 export const userAgentProvider = new UaParserJsProvider();
-export const userSessionRevocationProvider = new UserSessionsRevocationProvider(userRepository, redisClient);
+export const userSessionRevocationProvider = new UserSessionsRevocationProvider(userRepository, redisClient, refreshTokenRepository);
 export const userPermissionsProvider = new UserPermissionsProvider(userPermissionsRepository, userDepartmentsRepository, redisClient);
 
 export const createRateLimiter = createRateLimiterFactory(redisClient);
@@ -23940,6 +26131,7 @@ import { NextFunction, Request, Response } from 'express';
 
 interface TokenPayload {
     sub: string;
+    sid?: string;
     iat: number;
     exp: number;
 }
@@ -23966,6 +26158,10 @@ export function ensureAuthenticatedMiddleware(tokenProvider: ITokenProvider, use
         const revokedAt = await userSessionRevocationProvider.getRevokedAt(decoded.sub);
 
         if (revokedAt && decoded.iat < Math.floor(revokedAt.getTime() / 1000)) {
+            throw new AppError('Sessão revogada. Faça login novamente.', 401);
+        }
+
+        if (decoded.sid && (await userSessionRevocationProvider.isSessionRevoked(decoded.sid))) {
             throw new AppError('Sessão revogada. Faça login novamente.', 401);
         }
 
@@ -24313,6 +26509,7 @@ describe('[UNIT TEST]: Middleware - Ensure Authenticated', () => {
         };
         mockSessionRevocationService = {
             getRevokedAt: vi.fn(),
+            isSessionRevoked: vi.fn().mockResolvedValue(false),
         };
 
         mockReq = {
@@ -24384,6 +26581,27 @@ describe('[UNIT TEST]: Middleware - Ensure Authenticated', () => {
 
         expect(mockReq.user).toEqual({ id: 'user-123' });
         expect(nextFunction).toHaveBeenCalledOnce();
+    });
+
+    it('deve lançar AppError 401 imediatamente se a sessão específica (sid) do token tiver sido revogada', async () => {
+        mockReq.headers = { authorization: 'Bearer token-com-sid' };
+        const iatDate = new Date('2026-01-05T10:00:00.000Z');
+        mockTokenProvider.verify.mockReturnValue({
+            sub: 'user-123',
+            sid: 'session-remota-99',
+            iat: Math.floor(iatDate.getTime() / 1000),
+        });
+        mockSessionRevocationService.getRevokedAt.mockResolvedValue(null);
+        mockSessionRevocationService.isSessionRevoked.mockResolvedValue(true);
+
+        const middleware = ensureAuthenticatedMiddleware(mockTokenProvider, mockSessionRevocationService);
+
+        await expect(middleware(mockReq as Request, mockRes as Response, nextFunction)).rejects.toMatchObject({
+            statusCode: 401,
+            message: 'Sessão revogada. Faça login novamente.',
+        });
+        expect(mockSessionRevocationService.isSessionRevoked).toHaveBeenCalledWith('session-remota-99');
+        expect(nextFunction).not.toHaveBeenCalled();
     });
 });
 
@@ -25293,18 +27511,19 @@ import { env } from '@/env';
 import jwt, { SignOptions } from 'jsonwebtoken';
 
 export interface ITokenProvider {
-    generate(userId: string): string;
+    generate(userId: string, sessionId?: string): string;
     generatePasswordResetToken(userId: string, passwordHash: string, lastLoginAt: Date | null): string;
     generateEmailConfirmationToken(userId: string, isEmailConfirmed: boolean): string;
-    verify(token: string): { sub: string };
+    verify(token: string): { sub: string; sid?: string };
     verifyPasswordResetToken(token: string, passwordHash: string, lastLoginAt: Date | null): { sub: string };
     verifyEmailConfirmationToken(token: string, isEmailConfirmed: boolean): { sub: string };
-    decode(token: string): { sub: string };
+    decode(token: string): { sub: string; sid?: string };
 }
 
 export class JsonWebTokenProvider implements ITokenProvider {
-    generate(userId: string): string {
-        return jwt.sign({ sub: userId }, env.JWT_SECRET, {
+    generate(userId: string, sessionId?: string): string {
+        const payload = sessionId ? { sub: userId, sid: sessionId } : { sub: userId };
+        return jwt.sign(payload, env.JWT_SECRET, {
             expiresIn: env.ACCESS_TOKEN_EXPIRES_AT as SignOptions['expiresIn'],
             algorithm: 'HS256',
         });
@@ -25329,9 +27548,9 @@ export class JsonWebTokenProvider implements ITokenProvider {
         });
     }
 
-    verify(token: string): { sub: string } {
+    verify(token: string): { sub: string; sid?: string } {
         const decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] });
-        return decoded as { sub: string };
+        return decoded as { sub: string; sid?: string };
     }
 
     verifyPasswordResetToken(token: string, passwordHash: string, lastLoginAt: Date | null): { sub: string } {
@@ -25683,11 +27902,17 @@ export function getRefreshTokenCookieOptions(): CookieOptions {
     };
 }
 
-export function setRefreshTokenCookie(res: Response, token: string, expiresAt: Date) {
-    res.cookie('refreshToken', token, {
+export function setRefreshTokenCookie(res: Response, token: string, expiresAt?: Date | null) {
+    const options: CookieOptions = {
         ...getRefreshTokenCookieOptions(),
-        expires: expiresAt,
-    });
+    };
+
+    // Quando expiresAt é omitido (rememberMe = false), o navegador trata como session cookie
+    if (expiresAt) {
+        options.expires = expiresAt;
+    }
+
+    res.cookie('refreshToken', token, options);
 }
 
 export function clearRefreshTokenCookie(res: Response) {
@@ -25863,6 +28088,23 @@ describe('[UNIT TEST]: Util - Set Refresh Token Cookie', () => {
         });
     });
 
+    it('deve criar um session cookie (sem propriedade expires) quando expiresAt não for informado (rememberMe = false)', () => {
+        const mockRes = {
+            cookie: vi.fn(),
+        } as unknown as Response;
+
+        setRefreshTokenCookie(mockRes, 'ephemeral-refresh-token');
+
+        expect(mockRes.cookie).toHaveBeenCalledWith('refreshToken', 'ephemeral-refresh-token', {
+            httpOnly: true,
+            secure: env.NODE_ENV === 'production' || env.COOKIE_SAME_SITE === 'none',
+            sameSite: env.COOKIE_SAME_SITE,
+            path: env.AUTH_ROUTE_PREFIX,
+        });
+        const cookieOptions = (mockRes.cookie as ReturnType<typeof vi.fn>).mock.calls[0][2];
+        expect(cookieOptions).not.toHaveProperty('expires');
+    });
+
     it('deve forçar secure: true quando COOKIE_SAME_SITE for "none" e repassar as mesmas opções no clearRefreshTokenCookie', () => {
         const originalSameSite = env.COOKIE_SAME_SITE;
         (env as { COOKIE_SAME_SITE: 'strict' | 'lax' | 'none' }).COOKIE_SAME_SITE = 'none';
@@ -25988,6 +28230,7 @@ export const users = pgTable('users', {
     // Dados Pessoais
     firstName: varchar('first_name', { length: 100 }).notNull(),
     lastName: varchar('last_name', { length: 100 }).notNull(),
+    phone: varchar('phone', { length: 30 }),
 
     // Credenciais
     email: varchar('email', { length: 255 }).notNull().unique(),
@@ -26019,6 +28262,7 @@ export const refreshTokens = pgTable(
 
         // Controle de Rotação e Validade
         expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+        isPersistent: boolean('is_persistent').default(true).notNull(),
         revokedAt: timestamp('revoked_at', { withTimezone: true }),
 
         // Identificação
@@ -26196,6 +28440,7 @@ const envSchema = z.object({
     JWT_SECRET: z.string().min(16, 'O JWT_SECRET deve ter no mínimo 16 caracteres para ser seguro'),
     ACCESS_TOKEN_EXPIRES_AT: z.string().default('15m'),
     REFRESH_TOKEN_EXPIRES_AT: z.coerce.number().default(7),
+    EPHEMERAL_REFRESH_TOKEN_EXPIRES_HOURS: z.coerce.number().default(12),
     RESET_PASSWORD_TOKEN_EXPIRES_AT: z.string().default('30m'),
     CONFIRM_EMAIL_TOKEN_EXPIRES_AT: z.string().default('30m'),
 
@@ -26256,12 +28501,16 @@ export class AuthenticationController {
     constructor(private readonly authenticationService: AuthenticationService) {}
 
     loginUser = async (req: Request, res: Response): Promise<Response> => {
-        const { email, password } = req.body;
+        const { email, password, rememberMe } = req.body;
         const ipAddress = req.ip || req.socket.remoteAddress || '0.0.0.0';
         const userAgentString = req.headers['user-agent'] ?? 'unknown';
 
-        const { user, accessToken, refreshToken, refreshTokenExpiresAt } = await this.authenticationService.loginUser({ email, password }, ipAddress, userAgentString);
-        setRefreshTokenCookie(res, refreshToken, refreshTokenExpiresAt);
+        const { user, accessToken, refreshToken, refreshTokenExpiresAt, isPersistent } = await this.authenticationService.loginUser(
+            { email, password, rememberMe },
+            ipAddress,
+            userAgentString,
+        );
+        setRefreshTokenCookie(res, refreshToken, isPersistent !== false ? refreshTokenExpiresAt : undefined);
 
         return res.status(200).json({ user, accessToken });
     };
@@ -26275,12 +28524,12 @@ export class AuthenticationController {
         const ipAddress = req.ip || req.socket.remoteAddress || '0.0.0.0';
         const userAgentString = req.headers['user-agent'] ?? 'unknown';
 
-        const { accessToken, refreshToken, expiresAt } = await this.authenticationService.refresh(userSessionRefreshToken, ipAddress, userAgentString);
+        const { accessToken, refreshToken, expiresAt, isPersistent } = await this.authenticationService.refresh(userSessionRefreshToken, ipAddress, userAgentString);
 
         // Dentro do grace period a rotação é suprimida (newRawRefreshToken vem null) —
         // não mexemos no cookie existente, o cliente mantém o refresh token que já tinha.
         if (refreshToken && expiresAt) {
-            setRefreshTokenCookie(res, refreshToken, expiresAt);
+            setRefreshTokenCookie(res, refreshToken, isPersistent !== false ? expiresAt : undefined);
         }
 
         return res.status(200).json({ accessToken });
@@ -26498,12 +28747,22 @@ export class AuthenticationService {
         private readonly authRateLimiter: IAuthRateLimiter,
     ) {}
 
+    private calculateRefreshTokenExpiration(isPersistent: boolean): Date {
+        const expiresAt = new Date();
+        if (isPersistent) {
+            expiresAt.setDate(expiresAt.getDate() + env.REFRESH_TOKEN_EXPIRES_AT);
+        } else {
+            expiresAt.setHours(expiresAt.getHours() + env.EPHEMERAL_REFRESH_TOKEN_EXPIRES_HOURS);
+        }
+        return expiresAt;
+    }
+
     async loginUser(
         data: AuthenticateUserDTO,
         ipAddress: string,
         userAgentString: string,
-    ): Promise<{ user: SafeUser; accessToken: string; refreshToken: string; refreshTokenExpiresAt: Date }> {
-        const { email, password } = data;
+    ): Promise<{ user: SafeUser; accessToken: string; refreshToken: string; refreshTokenExpiresAt: Date; isPersistent: boolean }> {
+        const { email, password, rememberMe = true } = data;
 
         const user = await this.userRepository.findByEmail(email);
         const location = this.geolocationProvider.lookup(ipAddress);
@@ -26518,14 +28777,25 @@ export class AuthenticationService {
             throw new AppError('E-mail ou senha inválidos.', 401);
         }
 
-        // Gera os novos tokens (accessToken e refreshToken)
-        const accessToken = this.tokenProvider.generate(user.id);
+        // Gera os novos tokens (refreshToken + accessToken vinculado ao sessionId)
         const rawRefreshToken = crypto.randomBytes(64).toString('hex');
         const hashedRefreshToken = hashToken(rawRefreshToken);
-        const expiresAt = new Date();
-        expiresAt.setDate(expiresAt.getDate() + env.REFRESH_TOKEN_EXPIRES_AT);
+        const expiresAt = this.calculateRefreshTokenExpiration(rememberMe);
 
-        await this.refreshTokenRepository.create(user.id, hashedRefreshToken, expiresAt, ipAddress, location.city, location.region, location.country, device.os, device.deviceType);
+        const sessionId = await this.refreshTokenRepository.create(
+            user.id,
+            hashedRefreshToken,
+            expiresAt,
+            ipAddress,
+            location.city,
+            location.region,
+            location.country,
+            device.os,
+            device.deviceType,
+            undefined,
+            rememberMe,
+        );
+        const accessToken = this.tokenProvider.generate(user.id, sessionId);
         await this.userRepository.updateLastLogin(user.id, new Date());
         await this.loginAttemptsRepository.generateAttempt('success', ipAddress, location.city, location.region, location.country, device.os, device.deviceType, email, user.id);
         await this.authRateLimiter.resetLoginLimits(ipAddress, email); // 🛡️ Reseta o rate limit de login (IP + conta)
@@ -26535,10 +28805,15 @@ export class AuthenticationService {
             accessToken,
             refreshToken: rawRefreshToken,
             refreshTokenExpiresAt: expiresAt,
+            isPersistent: rememberMe,
         };
     }
 
-    async refresh(rawToken: string, ipAddress: string, userAgentString: string): Promise<{ accessToken: string; refreshToken: string | null; expiresAt: Date | null }> {
+    async refresh(
+        rawToken: string,
+        ipAddress: string,
+        userAgentString: string,
+    ): Promise<{ accessToken: string; refreshToken: string | null; expiresAt: Date | null; isPersistent: boolean }> {
         if (!rawToken) throw new AppError('Refresh token não encontrado.', 401);
 
         const refreshTokenCurrentlyInUse = await this.refreshTokenRepository.findByTokenHash(hashToken(rawToken));
@@ -26552,8 +28827,13 @@ export class AuthenticationService {
             throw new AppError('Refresh token expirado.', 401);
         }
 
-        // Valida se já foi revogado (Tratamento com Grace Period para concorrência)
+        // Valida se já foi revogado (Tratamento com Grace Period apenas para rotação concorrente)
         if (refreshTokenCurrentlyInUse.revokedAt) {
+            // Se a sessão foi explicitamente encerrada (logout / encerrar sessão remota), nunca concede grace period
+            if (await this.userSessionRevocationProvider.isSessionRevoked(refreshTokenCurrentlyInUse.id)) {
+                throw new AppError('Sessão revogada. Faça login novamente.', 401);
+            }
+
             const diffInSeconds = (nowDate.getTime() - new Date(refreshTokenCurrentlyInUse.revokedAt).getTime()) / 1000;
             // Se passou da janela de graça, é tentativa de roubo/reuso malicioso!
             if (diffInSeconds > env.GRACE_PERIOD_SECONDS) {
@@ -26574,15 +28854,15 @@ export class AuthenticationService {
                 'Refresh token reutilizado dentro do grace period — rotação suprimida',
             );
 
-            const accessToken = this.tokenProvider.generate(refreshTokenCurrentlyInUse.userId);
-            return { accessToken, refreshToken: null, expiresAt: null };
+            const accessToken = this.tokenProvider.generate(refreshTokenCurrentlyInUse.userId, refreshTokenCurrentlyInUse.id);
+            return { accessToken, refreshToken: null, expiresAt: null, isPersistent: refreshTokenCurrentlyInUse.isPersistent };
         }
 
         // ROTAÇÃO DE TOKEN COM TRANSAÇÃO ATÔMICA
-        const { accessToken, refreshToken, expiresAt } = await this.refreshTokenRepository.transaction(async (tx) => {
+        const { accessToken, refreshToken, expiresAt, isPersistent } = await this.refreshTokenRepository.transaction(async (tx) => {
             const locationInfo = this.geolocationProvider.lookup(ipAddress);
             const deviceInfo = this.userAgentProvider.parse(userAgentString);
-            const { id: refreshTokenCurrentlyInUseId, userId } = refreshTokenCurrentlyInUse;
+            const { id: refreshTokenCurrentlyInUseId, userId, isPersistent } = refreshTokenCurrentlyInUse;
 
             // Inutiliza o refreshToken atual de forma atômica (evita race condition em requisições concorrentes)
             const revoked = await this.refreshTokenRepository.revokeToken(refreshTokenCurrentlyInUseId, tx);
@@ -26590,14 +28870,12 @@ export class AuthenticationService {
                 throw new AppError('Refresh token inválido ou já utilizado.', 401);
             }
 
-            // Gera os novos tokens (accessToken e refreshToken)
-            const accessToken = this.tokenProvider.generate(userId);
+            // Gera os novos tokens (refreshToken + accessToken vinculado à nova sessão) herdando isPersistent
             const rawRefresh = crypto.randomBytes(64).toString('hex');
             const hashedRefresh = hashToken(rawRefresh);
-            const exp = new Date();
-            exp.setDate(exp.getDate() + env.REFRESH_TOKEN_EXPIRES_AT);
+            const exp = this.calculateRefreshTokenExpiration(isPersistent);
 
-            await this.refreshTokenRepository.create(
+            const newSessionId = await this.refreshTokenRepository.create(
                 userId,
                 hashedRefresh,
                 exp,
@@ -26608,16 +28886,19 @@ export class AuthenticationService {
                 deviceInfo.os,
                 deviceInfo.deviceType,
                 tx,
+                isPersistent,
             );
+            const accessToken = this.tokenProvider.generate(userId, newSessionId);
 
             return {
                 accessToken,
                 refreshToken: rawRefresh,
                 expiresAt: exp,
+                isPersistent,
             };
         });
 
-        return { accessToken, refreshToken, expiresAt };
+        return { accessToken, refreshToken, expiresAt, isPersistent };
     }
 
     async createResetPassword(email: string): Promise<void> {
@@ -26631,7 +28912,7 @@ export class AuthenticationService {
         const resetPasswordToken = this.tokenProvider.generatePasswordResetToken(user.id, user.passwordHash, user.lastLoginAt);
 
         if (env.NODE_ENV === 'development') {
-            console.log(`🛡️ [FORGET PASSWORD - TOKEN]: ${resetPasswordToken}`);
+            console.log(`🛡️ [FORGET PASSWORD - LINK]: ${env.FRONTEND_URL}/recuperar-senha?token=${resetPasswordToken}`);
         }
 
         // TODO: Chamar futuro Provedor de E-mail
@@ -26680,15 +28961,18 @@ export class AuthenticationService {
         await this.userSessionRevocationProvider.revokeAllTokens(userId);
 
         // Se foi informado um currentRefreshToken a se preservado revoga todos os refreshToken que não o informado, salvando a sessão atual do usuário
+        let keptSessionId: string | undefined;
         if (currentRefreshToken) {
             const hashedToken = hashToken(currentRefreshToken);
             await this.refreshTokenRepository.revokeAllTokensByUser(userId, hashedToken);
+            const keptSession = await this.refreshTokenRepository.findByTokenHash(hashedToken);
+            keptSessionId = keptSession?.id;
         } else {
             await this.refreshTokenRepository.revokeAllTokensByUser(userId);
         }
 
         // Gera o token de acesso
-        const accessToken = this.tokenProvider.generate(userId);
+        const accessToken = keptSessionId ? this.tokenProvider.generate(userId, keptSessionId) : this.tokenProvider.generate(userId);
 
         return { user: toSafeUser(updatedUser), accessToken };
     }
@@ -26717,6 +29001,7 @@ export class AuthenticationService {
         }
 
         await this.refreshTokenRepository.revokeToken(tokenRecord.id);
+        await this.userSessionRevocationProvider.revokeSession(tokenRecord.id);
     }
 
     async revokeSessionsService(userId: string, keepCurrentSession: boolean, currentRefreshToken?: string): Promise<{ accessToken: string | null }> {
@@ -26727,10 +29012,11 @@ export class AuthenticationService {
             // Mantém apenas o Refresh Token atual vivo no banco
             const hashedToken = hashToken(currentRefreshToken);
             await this.refreshTokenRepository.revokeAllTokensByUser(userId, hashedToken);
+            const keptSession = await this.refreshTokenRepository.findByTokenHash(hashedToken);
 
             // Como matamos todos os Access Tokens no passo 1, geramos um NOVO
             // com um timestamp superior à revogação, para a sessão atual não cair.
-            const newAccessToken = this.tokenProvider.generate(userId);
+            const newAccessToken = keptSession ? this.tokenProvider.generate(userId, keptSession.id) : this.tokenProvider.generate(userId);
             return { accessToken: newAccessToken };
         }
 
@@ -26756,11 +29042,12 @@ export class AuthenticationService {
             throw new AppError('Sessão não encontrada.', 404);
         }
 
-        if (session.revokedAt) {
-            return;
+        if (!session.revokedAt) {
+            await this.refreshTokenRepository.revokeToken(sessionId, undefined, true);
         }
 
-        await this.refreshTokenRepository.revokeToken(sessionId);
+        // Invalida imediatamente o accessToken emitido para essa sessão (sid)
+        await this.userSessionRevocationProvider.revokeSession(sessionId);
     }
 
     async listLoginAttempts(userId: string, page: number, limit: number): Promise<PaginatedLoginAttemptsResponse> {
@@ -26784,6 +29071,7 @@ export class AuthenticationService {
 # File: src\modules\authentication\providers\authentication.provider.ts
 
 ```typescript
+import { IRefreshTokensRepository } from '@/modules/authentication/repositories/refresh-tokens.repository';
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
 
 export interface IRedisCache {
@@ -26795,12 +29083,15 @@ export interface IRedisCache {
 export interface IUserSessionsRevocationProvider {
     getRevokedAt(userId: string): Promise<Date | null>;
     revokeAllTokens(userId: string): Promise<void>;
+    revokeSession(sessionId: string): Promise<void>;
+    isSessionRevoked(sessionId: string): Promise<boolean>;
 }
 
 export class UserSessionsRevocationProvider implements IUserSessionsRevocationProvider {
     constructor(
         private readonly userRepository: IUsersRepository,
         private readonly cache: IRedisCache,
+        private readonly refreshTokenRepository?: IRefreshTokensRepository,
     ) {}
 
     async getRevokedAt(userId: string): Promise<Date | null> {
@@ -26833,6 +29124,43 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
         } catch {
             // se o del falhar, o pior caso é o cache antigo durar até 5min a mais - aceitável
         }
+    }
+
+    async revokeSession(sessionId: string): Promise<void> {
+        try {
+            // Marca a sessão específica como revogada por 1h (cobre todo o tempo de vida de qualquer accessToken emitido para ela)
+            await this.cache.set(`session-revoked:${sessionId}`, '1', 'EX', 3600);
+        } catch {
+            // Se o Redis estiver indisponível, o fallback no banco em isSessionRevoked cobrirá
+        }
+    }
+
+    async isSessionRevoked(sessionId: string): Promise<boolean> {
+        const cacheKey = `session-revoked:${sessionId}`;
+        try {
+            const cached = await this.cache.get(cacheKey);
+            if (cached !== null) {
+                return cached === '1';
+            }
+        } catch {
+            // Redis fora do ar: segue pro fallback no banco
+        }
+
+        if (!this.refreshTokenRepository) {
+            return false;
+        }
+
+        const session = await this.refreshTokenRepository.findById(sessionId);
+        // Sessão explicitamente encerrada tem expiresAt vencido (enquanto rotação mantém expiresAt no futuro para o grace period)
+        const revoked = !session || (session.revokedAt !== null && new Date() > new Date(session.expiresAt));
+
+        try {
+            await this.cache.set(cacheKey, revoked ? '1' : '0', 'EX', 300);
+        } catch {
+            // falha de cache não bloqueia autenticação
+        }
+
+        return revoked;
     }
 }
 
@@ -26946,11 +29274,12 @@ export interface IRefreshTokensRepository {
         os: string | null,
         deviceType: string | null,
         db?: TransactionClient,
+        isPersistent?: boolean,
     ): Promise<string>;
     findById(id: string): Promise<RefreshToken | null>;
     findByTokenHash(hashedToken: string): Promise<RefreshToken | null>;
     findActiveByUserId(userId: string): Promise<RefreshToken[]>;
-    revokeToken(id: string, db?: TransactionClient): Promise<boolean>;
+    revokeToken(id: string, db?: TransactionClient, expireImmediately?: boolean): Promise<boolean>;
     revokeAllTokensByUser(userId: string, exceptHashedToken?: string, db?: TransactionClient): Promise<void>;
     deleteExpiredOrOldRevoked(revokedBeforeDate: Date): Promise<number>;
     transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
@@ -26970,6 +29299,7 @@ export class DrizzleRefreshsTokenRepository implements IRefreshTokensRepository 
         os: string | null,
         deviceType: string | null,
         db?: TransactionClient,
+        isPersistent = true,
     ): Promise<string> {
         const executor = db || this.db;
         const [tokenRecord] = await executor
@@ -26978,6 +29308,7 @@ export class DrizzleRefreshsTokenRepository implements IRefreshTokensRepository 
                 userId,
                 hashedToken,
                 expiresAt,
+                isPersistent,
                 revokedAt: null,
                 ipAddress,
                 city,
@@ -27011,11 +29342,20 @@ export class DrizzleRefreshsTokenRepository implements IRefreshTokensRepository 
             .orderBy(desc(refreshTokens.createdAt));
     }
 
-    async revokeToken(id: string, db?: TransactionClient): Promise<boolean> {
+    async revokeToken(id: string, db?: TransactionClient, expireImmediately = false): Promise<boolean> {
         const executor = db || this.db;
+        const now = new Date();
+        const updatePayload: { revokedAt: Date; updatedAt: Date; expiresAt?: Date } = {
+            revokedAt: now,
+            updatedAt: now,
+        };
+        if (expireImmediately) {
+            updatePayload.expiresAt = new Date(now.getTime() - 1);
+        }
+
         const result = await executor
             .update(refreshTokens)
-            .set({ revokedAt: new Date(), updatedAt: new Date() })
+            .set(updatePayload)
             .where(and(eq(refreshTokens.id, id), isNull(refreshTokens.revokedAt)))
             .returning({ id: refreshTokens.id });
 
@@ -27064,6 +29404,7 @@ import z from 'zod';
 export const authenticateUserSchema = z.object({
     email: z.string().trim().toLowerCase().pipe(z.email('Formato de e-mail inválido')).nonoptional(),
     password: z.string().min(1, 'A senha é obrigatória').max(128, 'A senha deve ter no máximo 128 caracteres'),
+    rememberMe: z.boolean().default(true),
 });
 
 export const forgotPasswordSchema = z.object({
@@ -27123,7 +29464,7 @@ export const logoutAllDevicesSchema = z.object({
 });
 
 // Gerando o tipo TypeScript a partir do Schema
-export type AuthenticateUserDTO = z.infer<typeof authenticateUserSchema>;
+export type AuthenticateUserDTO = z.input<typeof authenticateUserSchema>;
 export type ForgotPasswordDTO = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordDTO = z.infer<typeof resetPasswordSchema>;
 export type ChangePasswordUserDTO = z.infer<typeof changePasswordUserSchema>;
@@ -27204,13 +29545,35 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
 
             await authenticationController.loginUser(mockReq as Request, mockRes as Response);
 
-            expect(mockAuthService.loginUser).toHaveBeenCalledWith({ email: 'john@example.com', password: '123' }, '192.168.0.1', 'Mozilla/5.0');
+            expect(mockAuthService.loginUser).toHaveBeenCalledWith({ email: 'john@example.com', password: '123', rememberMe: undefined }, '192.168.0.1', 'Mozilla/5.0');
             expect(mockRes.cookie).toHaveBeenCalledWith('refreshToken', 'refresh-token', expect.objectContaining({ expires: fakeExpiresAt }));
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith({
                 user: { id: 'user-123', email: 'john@example.com' },
                 accessToken: 'access-token',
             });
+        });
+
+        it('deve emitir session cookie (sem expires) quando rememberMe for false (isPersistent = false)', async () => {
+            mockReq.body = { email: 'john@example.com', password: '123', rememberMe: false };
+
+            mockAuthService.loginUser.mockResolvedValue({
+                user: { id: 'user-123', email: 'john@example.com' },
+                accessToken: 'access-token',
+                refreshToken: 'ephemeral-token',
+                refreshTokenExpiresAt: new Date(),
+                isPersistent: false,
+            });
+
+            await authenticationController.loginUser(mockReq as Request, mockRes as Response);
+
+            expect(mockAuthService.loginUser).toHaveBeenCalledWith(
+                { email: 'john@example.com', password: '123', rememberMe: false },
+                '192.168.0.1',
+                'unknown',
+            );
+            const cookieOptions = (mockRes.cookie as ReturnType<typeof vi.fn>).mock.calls[0][2];
+            expect(cookieOptions).not.toHaveProperty('expires');
         });
 
         it('deve usar fallbacks (0.0.0.0 e unknown) quando ip e user-agent não estiverem disponíveis na request', async () => {
@@ -27262,6 +29625,22 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
             expect(mockRes.cookie).toHaveBeenCalledWith('refreshToken', 'new-refresh-token', expect.objectContaining({ expires: fakeExpiresAt }));
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith({ accessToken: 'new-access-token' });
+        });
+
+        it('deve preservar o session cookie (sem expires) na rotação quando isPersistent for false', async () => {
+            mockReq.cookies = { refreshToken: 'ephemeral-old-token' };
+
+            mockAuthService.refresh.mockResolvedValue({
+                accessToken: 'new-access-token',
+                refreshToken: 'ephemeral-new-token',
+                expiresAt: new Date(),
+                isPersistent: false,
+            });
+
+            await authenticationController.refreshToken(mockReq as Request, mockRes as Response);
+
+            const cookieOptions = (mockRes.cookie as ReturnType<typeof vi.fn>).mock.calls[0][2];
+            expect(cookieOptions).not.toHaveProperty('expires');
         });
 
         it('não deve mexer no cookie existente caso esteja dentro do grace period (refreshToken e expiresAt null)', async () => {
@@ -27420,6 +29799,7 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
 ```typescript
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { IRedisCache, UserSessionsRevocationProvider } from '@/modules/authentication/providers/authentication.provider';
+import { InMemoryRefreshTokensRepository } from '@/modules/authentication/tests/repositories/in-memory-refresh-tokens.repository';
 import { InMemoryUsersRepository } from '@/modules/users/tests/repositories/in-memory-users.repository';
 import { User } from '@/modules/users/types/users.types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27463,6 +29843,7 @@ function buildUser(overrides: Partial<User> = {}): User {
         id: 'user-1',
         firstName: 'John',
         lastName: 'Doe',
+        phone: null,
         email: 'john@example.com',
         passwordHash: 'hash',
         isEmailConfirmed: true,
@@ -27479,15 +29860,17 @@ function buildUser(overrides: Partial<User> = {}): User {
 
 describe('[UNIT TEST]: UserSessionsRevocationProvider', () => {
     let userRepository: InMemoryUsersRepository;
+    let refreshTokenRepository: InMemoryRefreshTokensRepository;
     let cache: InMemoryRedisCache;
 
     let service: UserSessionsRevocationProvider;
 
     beforeEach(() => {
         userRepository = new InMemoryUsersRepository();
+        refreshTokenRepository = new InMemoryRefreshTokensRepository();
         cache = new InMemoryRedisCache();
 
-        service = new UserSessionsRevocationProvider(userRepository, cache);
+        service = new UserSessionsRevocationProvider(userRepository, cache, refreshTokenRepository);
     });
 
     describe('[method]: #getRevokedAt', () => {
@@ -27575,6 +29958,32 @@ describe('[UNIT TEST]: UserSessionsRevocationProvider', () => {
             expect(spySetRevoked).toHaveBeenCalled();
         });
     });
+
+    describe('[methods]: #revokeSession & #isSessionRevoked', () => {
+        it('deve marcar uma sessão específica como revogada no Redis e detectá-la em isSessionRevoked', async () => {
+            await service.revokeSession('session-123');
+
+            await expect(service.isSessionRevoked('session-123')).resolves.toBe(true);
+        });
+
+        it('deve fazer fallback para o repositório de refresh tokens caso o Redis esteja fora do ar', async () => {
+            const sessionId = await refreshTokenRepository.create(
+                'user-1',
+                'hashed-1',
+                new Date(Date.now() + 60_000),
+                '127.0.0.1',
+                null,
+                null,
+                null,
+                null,
+                null,
+            );
+            await refreshTokenRepository.revokeToken(sessionId, undefined, true);
+
+            cache.shouldThrowOnGet = true;
+            await expect(service.isSessionRevoked(sessionId)).resolves.toBe(true);
+        });
+    });
 });
 
 ```
@@ -27605,6 +30014,20 @@ describe('[UNIT TEST]: Módulo de Autenticação - Schemas', () => {
             expect(result.success).toBe(true);
             if (result.success) {
                 expect(result.data.email).toBe('john.doe@example.com');
+                expect(result.data.rememberMe).toBe(true);
+            }
+        });
+
+        it('deve aceitar rememberMe: false quando informado explicitamente', () => {
+            const result = authenticateUserSchema.safeParse({
+                email: 'john.doe@example.com',
+                password: 'password123',
+                rememberMe: false,
+            });
+
+            expect(result.success).toBe(true);
+            if (result.success) {
+                expect(result.data.rememberMe).toBe(false);
             }
         });
 
@@ -27834,6 +30257,8 @@ describe('loginUser', () => {
         userSessionsRevocationProvider = {
             getRevokedAt: vi.fn(),
             revokeAllTokens: vi.fn(),
+            revokeSession: vi.fn(),
+            isSessionRevoked: vi.fn().mockResolvedValue(false),
         };
         authRateLimiter = {
             resetLoginLimits: vi.fn(),
@@ -27945,7 +30370,7 @@ describe('loginUser', () => {
 
             const result = await authenticationService.loginUser({ email: createdUser.email, password: 'any-password' }, IP, USER_AGENT);
 
-            expect(spyTokenGenerate).toHaveBeenCalledWith(createdUser.id);
+            expect(spyTokenGenerate).toHaveBeenCalledWith(createdUser.id, expect.any(String));
             expect(spyRefreshTokenRepository).toHaveBeenCalledWith(
                 createdUser.id,
                 expect.any(String),
@@ -27956,6 +30381,8 @@ describe('loginUser', () => {
                 LOCATION_INFO.country,
                 DEVICE_INFO.os,
                 DEVICE_INFO.deviceType,
+                undefined,
+                true,
             );
             expect(spyUsersRepository).toHaveBeenCalledWith(createdUser.id, expect.any(Date));
             expect(spyLoginAttemptsRepository).toHaveBeenCalledWith(
@@ -27999,6 +30426,28 @@ describe('loginUser', () => {
             const expected = new Date(now);
             expected.setDate(expected.getDate() + env.REFRESH_TOKEN_EXPIRES_AT);
             expect(result.refreshTokenExpiresAt).toEqual(expected);
+            expect(result.isPersistent).toBe(true);
+        });
+
+        it('deve criar sessão efêmera (isPersistent = false) com expiração curta em horas quando rememberMe for false', async () => {
+            const now = new Date('2026-03-10T12:00:00.000Z');
+            vi.useFakeTimers();
+            vi.setSystemTime(now);
+
+            const createdUser = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
+            vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
+
+            const result = await authenticationService.loginUser(
+                { email: createdUser.email, password: 'any-password', rememberMe: false },
+                IP,
+                USER_AGENT,
+            );
+
+            const expected = new Date(now);
+            expected.setHours(expected.getHours() + env.EPHEMERAL_REFRESH_TOKEN_EXPIRES_HOURS);
+            expect(result.isPersistent).toBe(false);
+            expect(result.refreshTokenExpiresAt).toEqual(expected);
+            expect(refreshTokensRepository.items[0].isPersistent).toBe(false);
         });
     });
 
@@ -28159,6 +30608,7 @@ describe('loginUser', () => {
                 DEVICE_INFO.os,
                 DEVICE_INFO.deviceType,
                 expect.anything(),
+                true,
             );
 
             expect(result.accessToken).toBe('new-access-token');
@@ -28178,6 +30628,24 @@ describe('loginUser', () => {
             const expected = new Date(now);
             expected.setDate(expected.getDate() + env.REFRESH_TOKEN_EXPIRES_AT);
             expect(result.expiresAt).toEqual(expected);
+            expect(result.isPersistent).toBe(true);
+        });
+
+        it('deve herdar isPersistent = false na rotação e manter expiração curta em horas', async () => {
+            const now = new Date('2026-06-15T08:00:00.000Z');
+            vi.useFakeTimers();
+            vi.setSystemTime(now);
+
+            const expDate = new Date(now.getTime() + 1000 * 60 * 60);
+            await refreshTokensRepository.create('user-1', hashToken('ephemeral-raw-token'), expDate, IP, null, null, null, null, null, undefined, false);
+
+            const result = await authenticationService.refresh('ephemeral-raw-token', IP, USER_AGENT);
+
+            const expected = new Date(now);
+            expected.setHours(expected.getHours() + env.EPHEMERAL_REFRESH_TOKEN_EXPIRES_HOURS);
+            expect(result.isPersistent).toBe(false);
+            expect(result.expiresAt).toEqual(expected);
+            expect(refreshTokensRepository.items[1].isPersistent).toBe(false);
         });
     });
 
@@ -28534,14 +31002,22 @@ describe('loginUser', () => {
             expect(sessions.filter((s) => s.isCurrent)).toHaveLength(1);
         });
 
-        it('deve revogar uma sessão específica pertencente ao usuário e rejeitar 404 para sessão de outro usuário', async () => {
+        it('deve revogar uma sessão específica pertencente ao usuário, invalidar seu sid e impedir refresh mesmo dentro do grace period', async () => {
             const future = new Date(Date.now() + 60_000 * 60);
-            const sessionId = await refreshTokensRepository.create('user-1', hashToken('s1'), future, IP, null, null, null, null, null);
+            const rawTarget = 's1-raw-token';
+            const sessionId = await refreshTokensRepository.create('user-1', hashToken(rawTarget), future, IP, null, null, null, null, null);
             const otherSessionId = await refreshTokensRepository.create('user-2', hashToken('s2'), future, IP, null, null, null, null, null);
+            const spyRevokeSession = vi.spyOn(userSessionsRevocationProvider, 'revokeSession');
 
             await authenticationService.revokeSessionById('user-1', sessionId);
             const revokedRecord = await refreshTokensRepository.findById(sessionId);
             expect(revokedRecord?.revokedAt).not.toBeNull();
+            expect(spyRevokeSession).toHaveBeenCalledWith(sessionId);
+
+            // Mesmo tentando dar refresh imediatamente (dentro dos 20s), o dispositivo encerrado é barrado com 401
+            await expect(authenticationService.refresh(rawTarget, IP, USER_AGENT)).rejects.toMatchObject({
+                statusCode: 401,
+            });
 
             await expect(authenticationService.revokeSessionById('user-1', otherSessionId)).rejects.toMatchObject({
                 statusCode: 404,
@@ -28681,12 +31157,14 @@ export class InMemoryRefreshTokensRepository implements IRefreshTokensRepository
         os: string | null,
         deviceType: string | null,
         _db?: TransactionClient,
+        isPersistent = true,
     ): Promise<string> {
         const newToken: RefreshToken = {
             id: `rt-${Math.random().toString(36).substring(2, 9)}`,
             userId,
             hashedToken,
             expiresAt,
+            isPersistent,
             revokedAt: null,
             ipAddress,
             city,
@@ -28718,15 +31196,19 @@ export class InMemoryRefreshTokensRepository implements IRefreshTokensRepository
             .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     }
 
-    async revokeToken(id: string, _db?: TransactionClient): Promise<boolean> {
+    async revokeToken(id: string, _db?: TransactionClient, expireImmediately = false): Promise<boolean> {
         const tokenIndex = this.items.findIndex((token) => token.id === id && token.revokedAt === null);
 
         if (tokenIndex === -1) {
             return false;
         }
 
-        this.items[tokenIndex].revokedAt = new Date();
-        this.items[tokenIndex].updatedAt = new Date();
+        const now = new Date();
+        this.items[tokenIndex].revokedAt = now;
+        this.items[tokenIndex].updatedAt = now;
+        if (expireImmediately) {
+            this.items[tokenIndex].expiresAt = new Date(now.getTime() - 1);
+        }
         return true;
     }
 
@@ -32855,6 +35337,7 @@ function buildUser(overrides: Partial<User> = {}): User {
         id: 'user-1',
         firstName: 'John',
         lastName: 'Doe',
+        phone: null,
         email: 'john@example.com',
         passwordHash: 'hash',
         isEmailConfirmed: true,
@@ -34090,10 +36573,28 @@ import z from 'zod';
 
 const capitalize = (val: string) => val.charAt(0).toUpperCase() + val.slice(1);
 
+const validPhoneString = z
+    .string()
+    .min(8, 'O telefone deve ter no mínimo 8 caracteres')
+    .max(30, 'O telefone deve ter no máximo 30 caracteres')
+    .regex(/^[0-9+()\-\s]+$/, 'Formato de telefone inválido');
+
+const optionalPhoneSchema = z
+    .union([
+        z
+            .string()
+            .trim()
+            .transform((val) => (val === '' ? null : val))
+            .pipe(validPhoneString.nullable()),
+        z.null(),
+    ])
+    .optional();
+
 export const registerUserSchema = z
     .object({
         firstName: z.string().trim().min(2, 'O nome deve ter no mínimo 2 caracteres').max(100, 'O nome deve ter no máximo 100 caracteres').transform(capitalize),
         lastName: z.string().trim().min(2, 'O sobrenome deve ter no mínimo 2 caracteres').max(100, 'O sobrenome deve ter no máximo 100 caracteres').transform(capitalize),
+        phone: optionalPhoneSchema,
 
         email: z.string().trim().toLowerCase().pipe(z.email('Formato de e-mail inválido')).nonoptional(),
 
@@ -34118,12 +36619,14 @@ export const registerUserSchema = z
 export const updateOwnProfileSchema = z.object({
     firstName: z.string().trim().min(2, 'O nome deve ter no mínimo 2 caracteres').max(100, 'O nome deve ter no máximo 100 caracteres').transform(capitalize).optional(),
     lastName: z.string().trim().min(2, 'O sobrenome deve ter no mínimo 2 caracteres').max(100, 'O sobrenome deve ter no máximo 100 caracteres').transform(capitalize).optional(),
+    phone: optionalPhoneSchema,
 });
 
 export const updateUserSchema = z.object({
     firstName: z.string().trim().min(2, 'O nome deve ter no mínimo 2 caracteres').max(100, 'O nome deve ter no máximo 100 caracteres').transform(capitalize).optional(),
     lastName: z.string().trim().min(2, 'O sobrenome deve ter no mínimo 2 caracteres').max(100, 'O sobrenome deve ter no máximo 100 caracteres').transform(capitalize).optional(),
     email: z.string().trim().toLowerCase().pipe(z.email('Formato de e-mail inválido')).optional(),
+    phone: optionalPhoneSchema,
 });
 
 export const usersListQuerySchema = createPaginationSchema().extend({
@@ -34261,6 +36764,7 @@ export class InMemoryUsersRepository implements IUsersRepository {
             createdAt: new Date(),
             updatedAt: new Date(),
             ...userData,
+            phone: userData.phone ?? null,
             totpSecret: userData.totpSecret ?? null,
             isTwoFactorEnabled: userData.isTwoFactorEnabled ?? false,
         };
@@ -34463,7 +36967,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Controller', () => {
 
 ```typescript
 import { describe, expect, it } from 'vitest';
-import { confirmEmailSchema, registerUserSchema, resendConfirmationEmailSchema } from '../schemas/users.schemas';
+import { confirmEmailSchema, registerUserSchema, resendConfirmationEmailSchema, updateOwnProfileSchema } from '../schemas/users.schemas';
 import { makeCreateUserDTO } from './factories/users.factory';
 
 describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
@@ -34613,6 +37117,39 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
                     expect(result.error.issues[0].message).toBe('Formato de e-mail inválido');
                 }
             });
+        });
+    });
+
+    describe('[schema]: updateOwnProfileSchema', () => {
+        it('deve aceitar telefone formatado válido e capitalizar nome/sobrenome', () => {
+            const result = updateOwnProfileSchema.safeParse({
+                firstName: 'lucas',
+                lastName: 'silva',
+                phone: ' (11) 99888-7766 ',
+            });
+
+            expect(result.success).toBe(true);
+            if (result.success) {
+                expect(result.data).toEqual({
+                    firstName: 'Lucas',
+                    lastName: 'Silva',
+                    phone: '(11) 99888-7766',
+                });
+            }
+        });
+
+        it('deve converter string vazia em phone para null (permitindo limpar o telefone)', () => {
+            const result = updateOwnProfileSchema.safeParse({ phone: '   ' });
+
+            expect(result.success).toBe(true);
+            if (result.success) {
+                expect(result.data.phone).toBeNull();
+            }
+        });
+
+        it('deve rejeitar telefone curto ou com caracteres inválidos', () => {
+            expect(updateOwnProfileSchema.safeParse({ phone: '1234' }).success).toBe(false);
+            expect(updateOwnProfileSchema.safeParse({ phone: '119999abcde' }).success).toBe(false);
         });
     });
 });
@@ -34879,13 +37416,17 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
     });
 
     describe('[method]: #updateOwnProfile', () => {
-        it('deve atualizar firstName e lastName do usuário autenticado', async () => {
+        it('deve atualizar firstName, lastName e phone do usuário autenticado', async () => {
             const user = await usersRepository.create(makeCreateUser({ firstName: 'Old', lastName: 'Name' }));
 
-            const updated = await usersService.updateOwnProfile(user.id, { firstName: 'New' });
+            const updated = await usersService.updateOwnProfile(user.id, {
+                firstName: 'New',
+                phone: '(11) 99999-8888',
+            });
 
             expect(updated.firstName).toBe('New');
             expect(updated.lastName).toBe('Name');
+            expect(updated.phone).toBe('(11) 99999-8888');
             expect(updated).not.toHaveProperty('passwordHash');
         });
     });
@@ -34981,12 +37522,14 @@ export type CreateUserDTO = typeof users.$inferInsert & {
 export interface UpdateOwnProfileDTO {
     firstName?: string;
     lastName?: string;
+    phone?: string | null;
 }
 
 export interface UpdateUserDTO {
     firstName?: string;
     lastName?: string;
     email?: string;
+    phone?: string | null;
     isEmailConfirmed?: boolean;
 }
 
@@ -35331,7 +37874,7 @@ export class UserService {
 
         const confirmationToken = this.tokenProvider.generateEmailConfirmationToken(createdUser.id, false);
         if (env.NODE_ENV === 'development') {
-            console.log(`📧 [EMAIL CONFIRMATION - TOKEN]: ${confirmationToken}`);
+            console.log(`📧 [EMAIL CONFIRMATION - LINK]: ${env.FRONTEND_URL}/confirmar-email?token=${confirmationToken}`);
         }
         // TODO: Enviar por e-mail via EmailProvider
 
@@ -35412,7 +37955,7 @@ export class UserService {
             }
             const confirmationToken = this.tokenProvider.generateEmailConfirmationToken(updatedUser.id, false);
             if (env.NODE_ENV === 'development') {
-                console.log(`📧 [EMAIL CHANGE CONFIRMATION - TOKEN]: ${confirmationToken}`);
+                console.log(`📧 [EMAIL CHANGE CONFIRMATION - LINK]: ${env.FRONTEND_URL}/confirmar-email?token=${confirmationToken}`);
             }
             // TODO: Enviar por e-mail via EmailProvider
         }
@@ -35496,7 +38039,7 @@ export class UserService {
 
         const resendedEmail = this.tokenProvider.generateEmailConfirmationToken(user.id, user.isEmailConfirmed);
         if (env.NODE_ENV === 'development') {
-            console.log(`🛡️ [RESEND CONFIRM EMAIL - TOKEN]: ${resendedEmail}`);
+            console.log(`🛡️ [RESEND CONFIRM EMAIL - LINK]: ${env.FRONTEND_URL}/confirmar-email?token=${resendedEmail}`);
         }
         // TODO: Chamar futuro Provedor de E-mail (ex: emailProvider.send(...))
     }

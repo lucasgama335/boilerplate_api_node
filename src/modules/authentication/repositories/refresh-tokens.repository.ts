@@ -20,7 +20,7 @@ export interface IRefreshTokensRepository {
     findById(id: string): Promise<RefreshToken | null>;
     findByTokenHash(hashedToken: string): Promise<RefreshToken | null>;
     findActiveByUserId(userId: string): Promise<RefreshToken[]>;
-    revokeToken(id: string, db?: TransactionClient): Promise<boolean>;
+    revokeToken(id: string, db?: TransactionClient, expireImmediately?: boolean): Promise<boolean>;
     revokeAllTokensByUser(userId: string, exceptHashedToken?: string, db?: TransactionClient): Promise<void>;
     deleteExpiredOrOldRevoked(revokedBeforeDate: Date): Promise<number>;
     transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
@@ -83,11 +83,20 @@ export class DrizzleRefreshsTokenRepository implements IRefreshTokensRepository 
             .orderBy(desc(refreshTokens.createdAt));
     }
 
-    async revokeToken(id: string, db?: TransactionClient): Promise<boolean> {
+    async revokeToken(id: string, db?: TransactionClient, expireImmediately = false): Promise<boolean> {
         const executor = db || this.db;
+        const now = new Date();
+        const updatePayload: { revokedAt: Date; updatedAt: Date; expiresAt?: Date } = {
+            revokedAt: now,
+            updatedAt: now,
+        };
+        if (expireImmediately) {
+            updatePayload.expiresAt = new Date(now.getTime() - 1);
+        }
+
         const result = await executor
             .update(refreshTokens)
-            .set({ revokedAt: new Date(), updatedAt: new Date() })
+            .set(updatePayload)
             .where(and(eq(refreshTokens.id, id), isNull(refreshTokens.revokedAt)))
             .returning({ id: refreshTokens.id });
 

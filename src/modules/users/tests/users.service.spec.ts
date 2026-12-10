@@ -255,13 +255,17 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
     });
 
     describe('[method]: #updateOwnProfile', () => {
-        it('deve atualizar firstName e lastName do usuário autenticado', async () => {
+        it('deve atualizar firstName, lastName e phone do usuário autenticado', async () => {
             const user = await usersRepository.create(makeCreateUser({ firstName: 'Old', lastName: 'Name' }));
 
-            const updated = await usersService.updateOwnProfile(user.id, { firstName: 'New' });
+            const updated = await usersService.updateOwnProfile(user.id, {
+                firstName: 'New',
+                phone: '(11) 99999-8888',
+            });
 
             expect(updated.firstName).toBe('New');
             expect(updated.lastName).toBe('Name');
+            expect(updated.phone).toBe('(11) 99999-8888');
             expect(updated).not.toHaveProperty('passwordHash');
         });
     });

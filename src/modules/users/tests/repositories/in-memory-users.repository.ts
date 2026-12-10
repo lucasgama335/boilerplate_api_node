@@ -68,6 +68,7 @@ export class InMemoryUsersRepository implements IUsersRepository {
             createdAt: new Date(),
             updatedAt: new Date(),
             ...userData,
+            phone: userData.phone ?? null,
             totpSecret: userData.totpSecret ?? null,
             isTwoFactorEnabled: userData.isTwoFactorEnabled ?? false,
         };

@@ -62,15 +62,19 @@ export class InMemoryRefreshTokensRepository implements IRefreshTokensRepository
             .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     }
 
-    async revokeToken(id: string, _db?: TransactionClient): Promise<boolean> {
+    async revokeToken(id: string, _db?: TransactionClient, expireImmediately = false): Promise<boolean> {
         const tokenIndex = this.items.findIndex((token) => token.id === id && token.revokedAt === null);
 
         if (tokenIndex === -1) {
             return false;
         }
 
-        this.items[tokenIndex].revokedAt = new Date();
-        this.items[tokenIndex].updatedAt = new Date();
+        const now = new Date();
+        this.items[tokenIndex].revokedAt = now;
+        this.items[tokenIndex].updatedAt = now;
+        if (expireImmediately) {
+            this.items[tokenIndex].expiresAt = new Date(now.getTime() - 1);
+        }
         return true;
     }
 

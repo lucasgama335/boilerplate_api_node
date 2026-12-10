@@ -22,12 +22,14 @@ export type CreateUserDTO = typeof users.$inferInsert & {
 export interface UpdateOwnProfileDTO {
     firstName?: string;
     lastName?: string;
+    phone?: string | null;
 }
 
 export interface UpdateUserDTO {
     firstName?: string;
     lastName?: string;
     email?: string;
+    phone?: string | null;
     isEmailConfirmed?: boolean;
 }
 

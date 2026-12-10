@@ -2,18 +2,19 @@ import { env } from '@/env';
 import jwt, { SignOptions } from 'jsonwebtoken';
 
 export interface ITokenProvider {
-    generate(userId: string): string;
+    generate(userId: string, sessionId?: string): string;
     generatePasswordResetToken(userId: string, passwordHash: string, lastLoginAt: Date | null): string;
     generateEmailConfirmationToken(userId: string, isEmailConfirmed: boolean): string;
-    verify(token: string): { sub: string };
+    verify(token: string): { sub: string; sid?: string };
     verifyPasswordResetToken(token: string, passwordHash: string, lastLoginAt: Date | null): { sub: string };
     verifyEmailConfirmationToken(token: string, isEmailConfirmed: boolean): { sub: string };
-    decode(token: string): { sub: string };
+    decode(token: string): { sub: string; sid?: string };
 }
 
 export class JsonWebTokenProvider implements ITokenProvider {
-    generate(userId: string): string {
-        return jwt.sign({ sub: userId }, env.JWT_SECRET, {
+    generate(userId: string, sessionId?: string): string {
+        const payload = sessionId ? { sub: userId, sid: sessionId } : { sub: userId };
+        return jwt.sign(payload, env.JWT_SECRET, {
             expiresIn: env.ACCESS_TOKEN_EXPIRES_AT as SignOptions['expiresIn'],
             algorithm: 'HS256',
         });
@@ -38,9 +39,9 @@ export class JsonWebTokenProvider implements ITokenProvider {
         });
     }
 
-    verify(token: string): { sub: string } {
+    verify(token: string): { sub: string; sid?: string } {
         const decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] });
-        return decoded as { sub: string };
+        return decoded as { sub: string; sid?: string };
     }
 
     verifyPasswordResetToken(token: string, passwordHash: string, lastLoginAt: Date | null): { sub: string } {

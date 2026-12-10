@@ -16,6 +16,7 @@ describe('[UNIT TEST]: Middleware - Ensure Authenticated', () => {
         };
         mockSessionRevocationService = {
             getRevokedAt: vi.fn(),
+            isSessionRevoked: vi.fn().mockResolvedValue(false),
         };
 
         mockReq = {
@@ -87,5 +88,26 @@ describe('[UNIT TEST]: Middleware - Ensure Authenticated', () => {
 
         expect(mockReq.user).toEqual({ id: 'user-123' });
         expect(nextFunction).toHaveBeenCalledOnce();
+    });
+
+    it('deve lançar AppError 401 imediatamente se a sessão específica (sid) do token tiver sido revogada', async () => {
+        mockReq.headers = { authorization: 'Bearer token-com-sid' };
+        const iatDate = new Date('2026-01-05T10:00:00.000Z');
+        mockTokenProvider.verify.mockReturnValue({
+            sub: 'user-123',
+            sid: 'session-remota-99',
+            iat: Math.floor(iatDate.getTime() / 1000),
+        });
+        mockSessionRevocationService.getRevokedAt.mockResolvedValue(null);
+        mockSessionRevocationService.isSessionRevoked.mockResolvedValue(true);
+
+        const middleware = ensureAuthenticatedMiddleware(mockTokenProvider, mockSessionRevocationService);
+
+        await expect(middleware(mockReq as Request, mockRes as Response, nextFunction)).rejects.toMatchObject({
+            statusCode: 401,
+            message: 'Sessão revogada. Faça login novamente.',
+        });
+        expect(mockSessionRevocationService.isSessionRevoked).toHaveBeenCalledWith('session-remota-99');
+        expect(nextFunction).not.toHaveBeenCalled();
     });
 });

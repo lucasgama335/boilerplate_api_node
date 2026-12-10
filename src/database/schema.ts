@@ -7,6 +7,7 @@ export const users = pgTable('users', {
     // Dados Pessoais
     firstName: varchar('first_name', { length: 100 }).notNull(),
     lastName: varchar('last_name', { length: 100 }).notNull(),
+    phone: varchar('phone', { length: 30 }),
 
     // Credenciais
     email: varchar('email', { length: 255 }).notNull().unique(),

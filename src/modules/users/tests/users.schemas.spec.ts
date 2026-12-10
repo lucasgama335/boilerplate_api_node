@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { confirmEmailSchema, registerUserSchema, resendConfirmationEmailSchema } from '../schemas/users.schemas';
+import { confirmEmailSchema, registerUserSchema, resendConfirmationEmailSchema, updateOwnProfileSchema } from '../schemas/users.schemas';
 import { makeCreateUserDTO } from './factories/users.factory';
 
 describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
@@ -149,6 +149,39 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
                     expect(result.error.issues[0].message).toBe('Formato de e-mail inválido');
                 }
             });
+        });
+    });
+
+    describe('[schema]: updateOwnProfileSchema', () => {
+        it('deve aceitar telefone formatado válido e capitalizar nome/sobrenome', () => {
+            const result = updateOwnProfileSchema.safeParse({
+                firstName: 'lucas',
+                lastName: 'silva',
+                phone: ' (11) 99888-7766 ',
+            });
+
+            expect(result.success).toBe(true);
+            if (result.success) {
+                expect(result.data).toEqual({
+                    firstName: 'Lucas',
+                    lastName: 'Silva',
+                    phone: '(11) 99888-7766',
+                });
+            }
+        });
+
+        it('deve converter string vazia em phone para null (permitindo limpar o telefone)', () => {
+            const result = updateOwnProfileSchema.safeParse({ phone: '   ' });
+
+            expect(result.success).toBe(true);
+            if (result.success) {
+                expect(result.data.phone).toBeNull();
+            }
+        });
+
+        it('deve rejeitar telefone curto ou com caracteres inválidos', () => {
+            expect(updateOwnProfileSchema.safeParse({ phone: '1234' }).success).toBe(false);
+            expect(updateOwnProfileSchema.safeParse({ phone: '119999abcde' }).success).toBe(false);
         });
     });
 });

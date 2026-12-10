@@ -107,7 +107,7 @@ export class UserService {
 
         const confirmationToken = this.tokenProvider.generateEmailConfirmationToken(createdUser.id, false);
         if (env.NODE_ENV === 'development') {
-            console.log(`📧 [EMAIL CONFIRMATION - TOKEN]: ${confirmationToken}`);
+            console.log(`📧 [EMAIL CONFIRMATION - LINK]: ${env.FRONTEND_URL}/confirmar-email?token=${confirmationToken}`);
         }
         // TODO: Enviar por e-mail via EmailProvider
 
@@ -188,7 +188,7 @@ export class UserService {
             }
             const confirmationToken = this.tokenProvider.generateEmailConfirmationToken(updatedUser.id, false);
             if (env.NODE_ENV === 'development') {
-                console.log(`📧 [EMAIL CHANGE CONFIRMATION - TOKEN]: ${confirmationToken}`);
+                console.log(`📧 [EMAIL CHANGE CONFIRMATION - LINK]: ${env.FRONTEND_URL}/confirmar-email?token=${confirmationToken}`);
             }
             // TODO: Enviar por e-mail via EmailProvider
         }
@@ -272,7 +272,7 @@ export class UserService {
 
         const resendedEmail = this.tokenProvider.generateEmailConfirmationToken(user.id, user.isEmailConfirmed);
         if (env.NODE_ENV === 'development') {
-            console.log(`🛡️ [RESEND CONFIRM EMAIL - TOKEN]: ${resendedEmail}`);
+            console.log(`🛡️ [RESEND CONFIRM EMAIL - LINK]: ${env.FRONTEND_URL}/confirmar-email?token=${resendedEmail}`);
         }
         // TODO: Chamar futuro Provedor de E-mail (ex: emailProvider.send(...))
     }

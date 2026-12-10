@@ -4,7 +4,7 @@ import { Argon2Provider } from '@/common/infra/providers/hash.provider';
 import { JsonWebTokenProvider } from '@/common/infra/providers/token.provider';
 import { UaParserJsProvider } from '@/common/infra/providers/user-agent.provider';
 import { redisClient } from '@/common/infra/redis-client.provider';
-import { userDepartmentsRepository, userPermissionsRepository, userRepository } from '@/database/repositories';
+import { refreshTokenRepository, userDepartmentsRepository, userPermissionsRepository, userRepository } from '@/database/repositories';
 import { UserSessionsRevocationProvider } from '../modules/authentication/providers/authentication.provider';
 import { UserPermissionsProvider } from '../modules/user-access/providers/user-access.provider';
 import { ensureAuthorizedMiddleware } from './http/middlewares/ensure-authorized-middleware';
@@ -15,7 +15,7 @@ export const hashProvider = new Argon2Provider();
 export const tokenProvider = new JsonWebTokenProvider();
 export const geolocationProvider = new GeoipLiteProvider();
 export const userAgentProvider = new UaParserJsProvider();
-export const userSessionRevocationProvider = new UserSessionsRevocationProvider(userRepository, redisClient);
+export const userSessionRevocationProvider = new UserSessionsRevocationProvider(userRepository, redisClient, refreshTokenRepository);
 export const userPermissionsProvider = new UserPermissionsProvider(userPermissionsRepository, userDepartmentsRepository, redisClient);
 
 export const createRateLimiter = createRateLimiterFactory(redisClient);

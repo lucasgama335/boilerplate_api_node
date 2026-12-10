@@ -44,6 +44,7 @@ function buildUser(overrides: Partial<User> = {}): User {
         id: 'user-1',
         firstName: 'John',
         lastName: 'Doe',
+        phone: null,
         email: 'john@example.com',
         passwordHash: 'hash',
         isEmailConfirmed: true,

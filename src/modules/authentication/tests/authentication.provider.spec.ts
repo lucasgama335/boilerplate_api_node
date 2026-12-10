@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { IRedisCache, UserSessionsRevocationProvider } from '@/modules/authentication/providers/authentication.provider';
+import { InMemoryRefreshTokensRepository } from '@/modules/authentication/tests/repositories/in-memory-refresh-tokens.repository';
 import { InMemoryUsersRepository } from '@/modules/users/tests/repositories/in-memory-users.repository';
 import { User } from '@/modules/users/types/users.types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,6 +44,7 @@ function buildUser(overrides: Partial<User> = {}): User {
         id: 'user-1',
         firstName: 'John',
         lastName: 'Doe',
+        phone: null,
         email: 'john@example.com',
         passwordHash: 'hash',
         isEmailConfirmed: true,
@@ -59,15 +61,17 @@ function buildUser(overrides: Partial<User> = {}): User {
 
 describe('[UNIT TEST]: UserSessionsRevocationProvider', () => {
     let userRepository: InMemoryUsersRepository;
+    let refreshTokenRepository: InMemoryRefreshTokensRepository;
     let cache: InMemoryRedisCache;
 
     let service: UserSessionsRevocationProvider;
 
     beforeEach(() => {
         userRepository = new InMemoryUsersRepository();
+        refreshTokenRepository = new InMemoryRefreshTokensRepository();
         cache = new InMemoryRedisCache();
 
-        service = new UserSessionsRevocationProvider(userRepository, cache);
+        service = new UserSessionsRevocationProvider(userRepository, cache, refreshTokenRepository);
     });
 
     describe('[method]: #getRevokedAt', () => {
@@ -153,6 +157,32 @@ describe('[UNIT TEST]: UserSessionsRevocationProvider', () => {
 
             await expect(service.revokeAllTokens('user-1')).resolves.toBeUndefined();
             expect(spySetRevoked).toHaveBeenCalled();
+        });
+    });
+
+    describe('[methods]: #revokeSession & #isSessionRevoked', () => {
+        it('deve marcar uma sessão específica como revogada no Redis e detectá-la em isSessionRevoked', async () => {
+            await service.revokeSession('session-123');
+
+            await expect(service.isSessionRevoked('session-123')).resolves.toBe(true);
+        });
+
+        it('deve fazer fallback para o repositório de refresh tokens caso o Redis esteja fora do ar', async () => {
+            const sessionId = await refreshTokenRepository.create(
+                'user-1',
+                'hashed-1',
+                new Date(Date.now() + 60_000),
+                '127.0.0.1',
+                null,
+                null,
+                null,
+                null,
+                null,
+            );
+            await refreshTokenRepository.revokeToken(sessionId, undefined, true);
+
+            cache.shouldThrowOnGet = true;
+            await expect(service.isSessionRevoked(sessionId)).resolves.toBe(true);
         });
     });
 });

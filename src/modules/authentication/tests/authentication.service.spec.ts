@@ -62,6 +62,8 @@ describe('loginUser', () => {
         userSessionsRevocationProvider = {
             getRevokedAt: vi.fn(),
             revokeAllTokens: vi.fn(),
+            revokeSession: vi.fn(),
+            isSessionRevoked: vi.fn().mockResolvedValue(false),
         };
         authRateLimiter = {
             resetLoginLimits: vi.fn(),
@@ -173,7 +175,7 @@ describe('loginUser', () => {
 
             const result = await authenticationService.loginUser({ email: createdUser.email, password: 'any-password' }, IP, USER_AGENT);
 
-            expect(spyTokenGenerate).toHaveBeenCalledWith(createdUser.id);
+            expect(spyTokenGenerate).toHaveBeenCalledWith(createdUser.id, expect.any(String));
             expect(spyRefreshTokenRepository).toHaveBeenCalledWith(
                 createdUser.id,
                 expect.any(String),
@@ -805,14 +807,22 @@ describe('loginUser', () => {
             expect(sessions.filter((s) => s.isCurrent)).toHaveLength(1);
         });
 
-        it('deve revogar uma sessão específica pertencente ao usuário e rejeitar 404 para sessão de outro usuário', async () => {
+        it('deve revogar uma sessão específica pertencente ao usuário, invalidar seu sid e impedir refresh mesmo dentro do grace period', async () => {
             const future = new Date(Date.now() + 60_000 * 60);
-            const sessionId = await refreshTokensRepository.create('user-1', hashToken('s1'), future, IP, null, null, null, null, null);
+            const rawTarget = 's1-raw-token';
+            const sessionId = await refreshTokensRepository.create('user-1', hashToken(rawTarget), future, IP, null, null, null, null, null);
             const otherSessionId = await refreshTokensRepository.create('user-2', hashToken('s2'), future, IP, null, null, null, null, null);
+            const spyRevokeSession = vi.spyOn(userSessionsRevocationProvider, 'revokeSession');
 
             await authenticationService.revokeSessionById('user-1', sessionId);
             const revokedRecord = await refreshTokensRepository.findById(sessionId);
             expect(revokedRecord?.revokedAt).not.toBeNull();
+            expect(spyRevokeSession).toHaveBeenCalledWith(sessionId);
+
+            // Mesmo tentando dar refresh imediatamente (dentro dos 20s), o dispositivo encerrado é barrado com 401
+            await expect(authenticationService.refresh(rawTarget, IP, USER_AGENT)).rejects.toMatchObject({
+                statusCode: 401,
+            });
 
             await expect(authenticationService.revokeSessionById('user-1', otherSessionId)).rejects.toMatchObject({
                 statusCode: 404,

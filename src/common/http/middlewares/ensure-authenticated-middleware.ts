@@ -5,6 +5,7 @@ import { NextFunction, Request, Response } from 'express';
 
 interface TokenPayload {
     sub: string;
+    sid?: string;
     iat: number;
     exp: number;
 }
@@ -31,6 +32,10 @@ export function ensureAuthenticatedMiddleware(tokenProvider: ITokenProvider, use
         const revokedAt = await userSessionRevocationProvider.getRevokedAt(decoded.sub);
 
         if (revokedAt && decoded.iat < Math.floor(revokedAt.getTime() / 1000)) {
+            throw new AppError('Sessão revogada. Faça login novamente.', 401);
+        }
+
+        if (decoded.sid && (await userSessionRevocationProvider.isSessionRevoked(decoded.sid))) {
             throw new AppError('Sessão revogada. Faça login novamente.', 401);
         }
 

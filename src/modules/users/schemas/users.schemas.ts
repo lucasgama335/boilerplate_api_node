@@ -3,10 +3,28 @@ import z from 'zod';
 
 const capitalize = (val: string) => val.charAt(0).toUpperCase() + val.slice(1);
 
+const validPhoneString = z
+    .string()
+    .min(8, 'O telefone deve ter no mínimo 8 caracteres')
+    .max(30, 'O telefone deve ter no máximo 30 caracteres')
+    .regex(/^[0-9+()\-\s]+$/, 'Formato de telefone inválido');
+
+const optionalPhoneSchema = z
+    .union([
+        z
+            .string()
+            .trim()
+            .transform((val) => (val === '' ? null : val))
+            .pipe(validPhoneString.nullable()),
+        z.null(),
+    ])
+    .optional();
+
 export const registerUserSchema = z
     .object({
         firstName: z.string().trim().min(2, 'O nome deve ter no mínimo 2 caracteres').max(100, 'O nome deve ter no máximo 100 caracteres').transform(capitalize),
         lastName: z.string().trim().min(2, 'O sobrenome deve ter no mínimo 2 caracteres').max(100, 'O sobrenome deve ter no máximo 100 caracteres').transform(capitalize),
+        phone: optionalPhoneSchema,
 
         email: z.string().trim().toLowerCase().pipe(z.email('Formato de e-mail inválido')).nonoptional(),
 
@@ -31,12 +49,14 @@ export const registerUserSchema = z
 export const updateOwnProfileSchema = z.object({
     firstName: z.string().trim().min(2, 'O nome deve ter no mínimo 2 caracteres').max(100, 'O nome deve ter no máximo 100 caracteres').transform(capitalize).optional(),
     lastName: z.string().trim().min(2, 'O sobrenome deve ter no mínimo 2 caracteres').max(100, 'O sobrenome deve ter no máximo 100 caracteres').transform(capitalize).optional(),
+    phone: optionalPhoneSchema,
 });
 
 export const updateUserSchema = z.object({
     firstName: z.string().trim().min(2, 'O nome deve ter no mínimo 2 caracteres').max(100, 'O nome deve ter no máximo 100 caracteres').transform(capitalize).optional(),
     lastName: z.string().trim().min(2, 'O sobrenome deve ter no mínimo 2 caracteres').max(100, 'O sobrenome deve ter no máximo 100 caracteres').transform(capitalize).optional(),
     email: z.string().trim().toLowerCase().pipe(z.email('Formato de e-mail inválido')).optional(),
+    phone: optionalPhoneSchema,
 });
 
 export const usersListQuerySchema = createPaginationSchema().extend({
