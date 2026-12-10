@@ -1,6 +1,7 @@
 import { AppError } from '@/common/exceptions/AppError';
 import { IGeolocationProvider } from '@/common/infra/providers/geo-location.provider';
 import { IHashProvider } from '@/common/infra/providers/hash.provider';
+import { IMailProvider } from '@/common/infra/providers/mail.provider';
 import { ITokenProvider } from '@/common/infra/providers/token.provider';
 import { IUserAgentProvider } from '@/common/infra/providers/user-agent.provider';
 import { hashToken } from '@/common/utils/hash-token';
@@ -63,6 +64,7 @@ export class AuthenticationService {
         private readonly trustedDevicesRepository: ITrustedDevicesRepository,
         private readonly totpProvider: ITotpProvider,
         private readonly twoFactorStateProvider: ITwoFactorStateProvider,
+        private readonly mailProvider: IMailProvider,
     ) {}
 
     private calculateRefreshTokenExpiration(isPersistent: boolean): Date {
@@ -146,8 +148,7 @@ export class AuthenticationService {
         }
 
         const revokedAt = (await this.userSessionRevocationProvider.getRevokedAt(user.id)) ?? user.tokensRevokedAt;
-        const passwordChangedSinceChallenge =
-            Boolean(challenge.passwordFingerprint) && challenge.passwordFingerprint !== hashToken(user.passwordHash);
+        const passwordChangedSinceChallenge = Boolean(challenge.passwordFingerprint) && challenge.passwordFingerprint !== hashToken(user.passwordHash);
         const revokedSinceChallenge = Boolean(revokedAt && challenge.createdAt <= revokedAt.getTime());
 
         if (passwordChangedSinceChallenge || revokedSinceChallenge) {
@@ -412,7 +413,16 @@ export class AuthenticationService {
             console.log(`🛡️ [FORGET PASSWORD - LINK]: ${env.FRONTEND_URL}/recuperar-senha?token=${resetPasswordToken}`);
         }
 
-        // TODO: Chamar futuro Provedor de E-mail
+        await this.mailProvider.sendMail(
+            user.email,
+            'Recuperação de Senha',
+            `
+                <p>Olá, ${user.firstName} ${user.lastName}!</p>
+                <p>Você solicitou a recuperação de sua senha. Clique no botão abaixo para criar uma nova senha:</p>
+                <a href="${env.FRONTEND_URL}/recuperar-senha?token=${resetPasswordToken}" style="background-color: #007bff; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Criar Nova Senha</a>
+                <p>Se você não solicitou esta recuperação, ignore este email.</p>
+            `,
+        );
     }
 
     async resetPassword(resetPasswordToken: string, password: string): Promise<void> {

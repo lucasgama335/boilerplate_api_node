@@ -1,5 +1,6 @@
 import { AppError } from '@/common/exceptions/AppError';
 import { IHashProvider } from '@/common/infra/providers/hash.provider';
+import { IMailProvider } from '@/common/infra/providers/mail.provider';
 import { ITokenProvider } from '@/common/infra/providers/token.provider';
 import { simulateHashDelay } from '@/common/utils/simulate-hash-delay';
 import { env } from '@/env';
@@ -16,6 +17,7 @@ export class UserService {
         private readonly userRepository: IUsersRepository,
         private readonly hashProvider: IHashProvider,
         private readonly tokenProvider: ITokenProvider,
+        private readonly mailProvider: IMailProvider,
         private readonly userPermissionsProvider?: IUserPermissionsProvider,
         private readonly userSessionRevocationProvider?: IUserSessionsRevocationProvider,
         private readonly refreshTokenRepository?: IRefreshTokensRepository,
@@ -274,6 +276,16 @@ export class UserService {
         if (env.NODE_ENV === 'development') {
             console.log(`🛡️ [RESEND CONFIRM EMAIL - LINK]: ${env.FRONTEND_URL}/confirmar-email?token=${resendedEmail}`);
         }
-        // TODO: Chamar futuro Provedor de E-mail (ex: emailProvider.send(...))
+
+        await this.mailProvider.sendMail(
+            user.email,
+            'Confirmação de E-mail',
+            `
+                <p>Olá, ${user.firstName} ${user.lastName}!</p>
+                <p>Confirme seu e-mail clicando no botão abaixo:</p>
+                <a href="${env.FRONTEND_URL}/confirmar-email?token=${resendedEmail}" style="background-color: #007bff; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Confirmar E-mail</a>
+                <p>Se você não solicitou esta confirmação, ignore este email.</p>
+            `,
+        );
     }
 }

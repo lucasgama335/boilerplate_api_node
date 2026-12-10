@@ -1,8 +1,7 @@
 import 'dotenv/config'; // Garante que o .env foi lido antes da validação
 import { z } from 'zod';
 
-const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
-    z.preprocess((val) => (val === '' ? undefined : val), schema);
+const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((val) => (val === '' ? undefined : val), schema);
 
 const envSchema = z.object({
     // Configurações do Servidor
@@ -42,6 +41,14 @@ const envSchema = z.object({
     REDIS_HOST: z.string().default('localhost'),
     REDIS_PORT: z.coerce.number().default(6379),
     REDIS_PASSWORD: z.string().optional(),
+
+    // Mail
+    SMTP_HOST: z.string().default('smtp.example.com'),
+    SMTP_PORT: z.coerce.number().default(587),
+    SMTP_SECURE: z.enum(['true', 'false']).default('false'),
+    SMTP_USER: z.string().default('user@example.com'),
+    SMTP_PASS: z.string().default('password'),
+    SMTP_FROM: z.string().default('noreply@example.com'),
 });
 
 const _env = envSchema.safeParse(process.env);

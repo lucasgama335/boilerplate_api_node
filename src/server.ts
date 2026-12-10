@@ -5,6 +5,7 @@ import { logger } from '@/common/utils/logger';
 import { closeDatabaseConnection, testDatabaseConnection } from '@/database';
 import { loginAttemptRepository, refreshTokenRepository, trustedDevicesRepository } from '@/database/repositories';
 import { env } from '@/env';
+import { mailTransporter } from './common/infra/providers/mail.provider';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -39,6 +40,15 @@ async function bootstrap() {
         // Fail-open: a API pode subir mesmo com o Redis temporariamente indisponível
         logger.warn({ err: error }, 'Falha ao conectar no Redis na inicialização (seguindo em modo fail-open).');
         console.error('🔄 Falha ao conectar no Redis na inicialização (seguindo em modo fail-open).');
+    }
+
+    try {
+        mailTransporter();
+        logger.info('Conexão com servidor SMTP estabelecida com sucesso.');
+        console.log('📦 SMTP connection successful.');
+    } catch (error) {
+        logger.error({ err: error }, 'Falha ao conectar no servidor SMTP.');
+        console.error('❌ Falha ao conectar no servidor SMTP.');
     }
 
     const cleanupTimer = startSessionCleanupJob({

@@ -13,6 +13,7 @@ import { UserPermissionsProvider } from '../modules/user-access/providers/user-a
 import { ensureAuthorizedMiddleware } from './http/middlewares/ensure-authorized-middleware';
 import { ensureEmailConfirmedMiddleware } from './http/middlewares/ensure-email-confirmed-middleware';
 import { createRateLimiterFactory } from './http/middlewares/rate-limiter.middleware';
+import { MailProvider, mailTransporter } from './infra/providers/mail.provider';
 
 export const hashProvider = new Argon2Provider();
 export const tokenProvider = new JsonWebTokenProvider();
@@ -21,6 +22,7 @@ export const userAgentProvider = new UaParserJsProvider();
 export const userSessionRevocationProvider = new UserSessionsRevocationProvider(userRepository, redisClient, refreshTokenRepository);
 export const userPermissionsProvider = new UserPermissionsProvider(userPermissionsRepository, userDepartmentsRepository, redisClient);
 export const totpProvider = new OtpAuthTotpProvider();
+export const mailProvider = new MailProvider(mailTransporter());
 
 export const createRateLimiter = createRateLimiterFactory(redisClient);
 export const authMiddleware = ensureAuthenticatedMiddleware(tokenProvider, userSessionRevocationProvider);

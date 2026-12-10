@@ -1,6 +1,7 @@
 import {
     geolocationProvider,
     hashProvider,
+    mailProvider,
     refreshGraceCacheProvider,
     tokenProvider,
     totpProvider,
@@ -29,6 +30,7 @@ const authenticateService = new AuthenticationService(
     trustedDevicesRepository,
     totpProvider,
     twoFactorStateProvider,
+    mailProvider,
 );
 
 export const authenticationController = new AuthenticationController(authenticateService);

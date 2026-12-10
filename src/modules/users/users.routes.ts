@@ -5,14 +5,7 @@ import { validateQueryMiddleware } from '@/common/http/middlewares/validate-quer
 import { idParamSchema } from '@/common/schemas/common.schemas';
 import { env } from '@/env';
 import { Router } from 'express';
-import {
-    confirmEmailSchema,
-    registerUserSchema,
-    resendConfirmationEmailSchema,
-    updateOwnProfileSchema,
-    updateUserSchema,
-    usersListQuerySchema,
-} from './schemas/users.schemas';
+import { confirmEmailSchema, registerUserSchema, resendConfirmationEmailSchema, updateOwnProfileSchema, updateUserSchema, usersListQuerySchema } from './schemas/users.schemas';
 import { usersController } from './users.composition';
 import { usersLimiters } from './users.limiters';
 
